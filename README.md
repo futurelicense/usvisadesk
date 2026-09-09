@@ -1,36 +1,43 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# USVisa Desk
 
-## Getting Started
+Living one-pager for **U.S. visa and green card** updates: official notices first, then filtered news.
 
-First, run the development server:
+## Run locally
 
 ```bash
+cd /home/emc2/Developer/usvisa
+npm install
+npm run ingest   # pull feeds into data/updates.json
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000). The first load (or **Refresh feeds**) also pulls if the cache is empty.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Sources:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- Federal Register (DHS / State)
+- Google News queries for USCIS + Visa Bulletin
+- Broader U.S. visa / green card news (14-day window)
 
-## Learn More
+Data is cached in `data/updates.json`.
 
-To learn more about Next.js, take a look at the following resources:
+## Refresh / cron
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+npm run ingest
+# or, while the app is running:
+curl -X POST http://localhost:3000/api/refresh
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## API
 
-## Deploy on Vercel
+| Endpoint | Method | Purpose |
+|----------|--------|---------|
+| `/api/refresh` | GET/POST | Re-ingest all feeds |
+| `/api/updates` | GET | Read cached items (`?tier=official\|news`) |
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Notes
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Not legal advice; items link out to originals.
+- Relevance filtering drops obvious noise (e.g. credit-card “Visa”).
+- For production, run `/api/refresh` on a cron (hourly or every few hours).
