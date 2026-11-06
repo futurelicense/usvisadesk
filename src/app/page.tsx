@@ -3,8 +3,11 @@ import { UpdateList } from "@/components/UpdateList";
 import { ingestAll } from "@/lib/ingest";
 import { PINNED_OFFICIAL } from "@/lib/sources";
 import { readStore } from "@/lib/store";
+import type { UpdateItem } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
+
+const NEWS_WINDOW_DAYS = 14;
 
 function formatStamp(iso: string | null, newestArticleAt: string | null): string {
   if (!iso) return "Feeds not checked yet";
@@ -14,14 +17,24 @@ function formatStamp(iso: string | null, newestArticleAt: string | null): string
     year: "numeric",
     hour: "numeric",
     minute: "2-digit",
+    timeZone: "America/New_York",
+    timeZoneName: "short",
   });
   if (!newestArticleAt) return `Feeds checked ${checked}`;
   const newest = new Date(newestArticleAt).toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
     year: "numeric",
+    timeZone: "America/New_York",
   });
   return `Feeds checked ${checked} · newest story ${newest}`;
+}
+
+function recentNews(items: UpdateItem[]): UpdateItem[] {
+  const cutoff = Date.now() - NEWS_WINDOW_DAYS * 24 * 60 * 60 * 1000;
+  return items
+    .filter((i) => i.sourceTier === "news" && new Date(i.publishedAt).getTime() >= cutoff)
+    .slice(0, 40);
 }
 
 export default async function Home() {
@@ -36,8 +49,10 @@ export default async function Home() {
     }
   }
 
-  const official = store.items.filter((i) => i.sourceTier === "official").slice(0, 20);
-  const news = store.items.filter((i) => i.sourceTier === "news").slice(0, 40);
+  const allOfficial = store.items.filter((i) => i.sourceTier === "official");
+  const official = allOfficial.filter((i) => !i.tags.includes("enforcement")).slice(0, 25);
+  const enforcement = allOfficial.filter((i) => i.tags.includes("enforcement")).slice(0, 10);
+  const news = recentNews(store.items);
   const newestArticleAt = store.items[0]?.publishedAt ?? null;
 
   return (
@@ -49,7 +64,7 @@ export default async function Home() {
         </h1>
         <p className="lede">
           One page for U.S. visa and green card updates — official notices first,
-          then the week&apos;s news.
+          then the latest news.
         </p>
         <div className="hero-actions">
           <RefreshButton />
@@ -63,7 +78,7 @@ export default async function Home() {
         <div className="section-head">
           <div>
             <h2 id="official-heading">Must-know · Official</h2>
-            <p>Federal Register, USCIS, and Visa Bulletin references.</p>
+            <p>USCIS alerts and newsroom, Federal Register, and the Visa Bulletin.</p>
           </div>
         </div>
 
@@ -82,11 +97,24 @@ export default async function Home() {
       <section className="section" aria-labelledby="news-heading">
         <div className="section-head">
           <div>
-            <h2 id="news-heading">This week · News</h2>
-            <p>Filtered coverage on visas, green cards, and immigration policy.</p>
+            <h2 id="news-heading">Latest · News</h2>
+            <p>
+              Filtered coverage on visas, green cards, and immigration policy from
+              the last {NEWS_WINDOW_DAYS} days.
+            </p>
           </div>
         </div>
         <UpdateList items={news} />
+      </section>
+
+      <section className="section" aria-labelledby="enforcement-heading">
+        <div className="section-head">
+          <div>
+            <h2 id="enforcement-heading">Enforcement · Official</h2>
+            <p>Agency press releases on arrests, charges, and fraud cases.</p>
+          </div>
+        </div>
+        <UpdateList items={enforcement} />
       </section>
 
       <footer className="disclaimer">

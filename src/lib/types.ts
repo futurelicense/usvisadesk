@@ -6,8 +6,12 @@ export type UpdateTag =
   | "green-card"
   | "uscis-policy"
   | "forms"
+  | "fees"
   | "tps"
+  | "asylum"
+  | "students"
   | "travel"
+  | "enforcement"
   | "general";
 
 export interface UpdateItem {

@@ -1,15 +1,11 @@
-import { createHash } from "crypto";
+import { createHash, randomBytes } from "crypto";
 import { promises as fs } from "fs";
 import path from "path";
+import { titleKey } from "./filter";
 import type { UpdateItem, UpdatesStore } from "./types";
 
-const DATA_DIR = path.join(process.cwd(), "data");
+const DATA_DIR = process.env.USVISA_DATA_DIR || path.join(process.cwd(), "data");
 const DATA_FILE = path.join(DATA_DIR, "updates.json");
-
-const EMPTY: UpdatesStore = {
-  lastRefreshedAt: null,
-  items: [],
-};
 
 export async function readStore(): Promise<UpdatesStore> {
   try {
@@ -20,43 +16,57 @@ export async function readStore(): Promise<UpdatesStore> {
       items: Array.isArray(parsed.items) ? parsed.items : [],
     };
   } catch {
-    return { ...EMPTY, items: [] };
+    return { lastRefreshedAt: null, items: [] };
   }
 }
 
+/** Write to a temp file then rename, so readers never see a half-written file. */
 export async function writeStore(store: UpdatesStore): Promise<void> {
   await fs.mkdir(DATA_DIR, { recursive: true });
-  await fs.writeFile(DATA_FILE, JSON.stringify(store, null, 2), "utf8");
+  const tmp = `${DATA_FILE}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
+  await fs.writeFile(tmp, `${JSON.stringify(store, null, 2)}\n`, "utf8");
+  await fs.rename(tmp, DATA_FILE);
 }
 
 export function makeId(url: string, title: string): string {
   return createHash("sha1").update(`${url}|${title}`).digest("hex").slice(0, 16);
 }
 
+const DUP_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
+
+function rank(item: UpdateItem): number {
+  // Official beats news; a direct link beats a Google News redirect.
+  return (item.sourceTier === "official" ? 2 : 0) + (item.url.includes("news.google.com") ? 0 : 1);
+}
+
+const byNewest = (a: UpdateItem, b: UpdateItem) =>
+  new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime();
+
+/**
+ * Merge and de-duplicate. Same id → incoming wins. Same normalized title within
+ * a few days (Google News often gives one story several URLs) → keep the better copy.
+ */
 export function mergeItems(existing: UpdateItem[], incoming: UpdateItem[]): UpdateItem[] {
   const byId = new Map<string, UpdateItem>();
-  const byTitleDay = new Map<string, string>();
+  for (const item of existing) byId.set(item.id, item);
+  for (const item of incoming) byId.set(item.id, item);
 
-  const add = (item: UpdateItem) => {
-    const day = item.publishedAt.slice(0, 10);
-    const key = `${item.title.toLowerCase().slice(0, 80)}|${day}`;
-    const priorId = byTitleDay.get(key);
-    if (priorId && priorId !== item.id) {
-      // Prefer official over news when titles collide same day.
-      const prior = byId.get(priorId);
-      if (prior && prior.sourceTier === "official" && item.sourceTier === "news") {
-        return;
-      }
-      if (prior) byId.delete(priorId);
+  const kept: UpdateItem[] = [];
+  const byTitle = new Map<string, number[]>(); // titleKey -> indexes into kept
+  for (const item of [...byId.values()].sort(byNewest)) {
+    const key = titleKey(item.title);
+    const t = new Date(item.publishedAt).getTime();
+    const matches = byTitle.get(key) ?? [];
+    const dupIdx = matches.find(
+      (i) => Math.abs(new Date(kept[i].publishedAt).getTime() - t) <= DUP_WINDOW_MS,
+    );
+    if (dupIdx === undefined) {
+      byTitle.set(key, [...matches, kept.length]);
+      kept.push(item);
+    } else if (rank(item) > rank(kept[dupIdx])) {
+      kept[dupIdx] = item;
     }
-    byTitleDay.set(key, item.id);
-    byId.set(item.id, item);
-  };
+  }
 
-  for (const item of existing) add(item);
-  for (const item of incoming) add(item);
-
-  return [...byId.values()].sort(
-    (a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime(),
-  );
+  return kept.sort(byNewest);
 }
