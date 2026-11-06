@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { RefreshButton } from "@/components/RefreshButton";
 import { UpdateList } from "@/components/UpdateList";
 import { ingestAll } from "@/lib/ingest";
@@ -68,6 +69,9 @@ export default async function Home() {
         </p>
         <div className="hero-actions">
           <RefreshButton />
+          <Link href="/studio" className="studio-link">
+            Open Studio →
+          </Link>
           <p className="stamp">
             {formatStamp(store.lastRefreshedAt, newestArticleAt)}
           </p>

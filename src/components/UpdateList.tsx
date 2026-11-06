@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { UpdateItem } from "@/lib/types";
 
 function formatDate(iso: string): string {
@@ -42,6 +43,9 @@ export function UpdateRow({ item, index }: { item: UpdateItem; index: number }) 
             {tagLabel(tag)}
           </span>
         ))}
+        <Link href={`/studio?item=${item.id}`} className="make-post">
+          Make a post →
+        </Link>
       </div>
     </article>
   );

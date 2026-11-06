@@ -5,6 +5,7 @@ import { titleKey } from "./filter";
 import type { UpdateItem, UpdatesStore } from "./types";
 
 const DATA_DIR = process.env.USVISA_DATA_DIR || path.join(process.cwd(), "data");
+export const dataPath = (name: string) => path.join(DATA_DIR, name);
 const DATA_FILE = path.join(DATA_DIR, "updates.json");
 
 export async function readStore(): Promise<UpdatesStore> {
@@ -21,11 +22,15 @@ export async function readStore(): Promise<UpdatesStore> {
 }
 
 /** Write to a temp file then rename, so readers never see a half-written file. */
-export async function writeStore(store: UpdatesStore): Promise<void> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  const tmp = `${DATA_FILE}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
-  await fs.writeFile(tmp, `${JSON.stringify(store, null, 2)}\n`, "utf8");
-  await fs.rename(tmp, DATA_FILE);
+export async function writeJsonAtomic(file: string, value: unknown): Promise<void> {
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
+  await fs.writeFile(tmp, `${JSON.stringify(value, null, 2)}\n`, "utf8");
+  await fs.rename(tmp, file);
+}
+
+export function writeStore(store: UpdatesStore): Promise<void> {
+  return writeJsonAtomic(DATA_FILE, store);
 }
 
 export function makeId(url: string, title: string): string {

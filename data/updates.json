@@ -1,5 +1,5 @@
 {
-  "lastRefreshedAt": "2026-11-06T07:03:17.707Z",
+  "lastRefreshedAt": "2026-11-06T08:34:33.454Z",
   "items": [
     {
       "id": "2d0e47c520c32354",
@@ -38,6 +38,18 @@
       ]
     },
     {
+      "id": "5c38e3e328a64280",
+      "title": "ICE arrests illegal alien who claimed to work for Washington state",
+      "summary": "ICE Seattle arrested an illegal alien from Kenya claiming to work for the Washington State Department of Children, Youth and Families during a targeted enforcement operation Oct. 26.",
+      "url": "https://www.ice.gov/news/releases/ice-arrests-illegal-alien-who-claimed-work-washington-state",
+      "publishedAt": "2026-11-05T21:29:57.000Z",
+      "sourceName": "ICE Newsroom",
+      "sourceTier": "official",
+      "tags": [
+        "enforcement"
+      ]
+    },
+    {
       "id": "ef04b63765167fc0",
       "title": "USCIS | The four immigration fees the Trump administration raised, affecting applicants for certain work permits, parole, TPS and asylum",
       "summary": "",
@@ -49,6 +61,18 @@
         "fees",
         "tps",
         "asylum"
+      ]
+    },
+    {
+      "id": "a660f1cadb548084",
+      "title": "U.S. Border Patrol Agents and DEA partners arrest cartel-linked illegal alien with violent criminal history, seize cocaine, cash, and firearm",
+      "summary": "ECORSE, Mich. — On Nov. 3, U.S. Border Patrol agents from the Detroit Sector Intelligence Unit, with assistance from Drug Enforcement Administration partners, arrested an illegal alien from Mexico with a violent crimina…",
+      "url": "https://www.cbp.gov/newsroom/local-media-release/us-border-patrol-agents-and-dea-partners-arrest-cartel-linked-illegal",
+      "publishedAt": "2026-11-05T20:56:53.000Z",
+      "sourceName": "CBP Newsroom",
+      "sourceTier": "official",
+      "tags": [
+        "enforcement"
       ]
     },
     {
@@ -64,6 +88,30 @@
       ]
     },
     {
+      "id": "70dcf2a0c3bb978d",
+      "title": "Philadelphia International Airport first to deploy CBP’s new Global Entry arrival processing experience",
+      "summary": "PHILADELPHIA – U.S. Customs and Border Protection has deployed its updated Global Entry® arrival processing experience at Philadelphia International Airport, the first airport to implement the new process. Travelers use…",
+      "url": "https://www.cbp.gov/newsroom/local-media-release/philadelphia-international-airport-first-deploy-cbp-s-new-global-entry",
+      "publishedAt": "2026-11-05T19:03:34.000Z",
+      "sourceName": "CBP Newsroom",
+      "sourceTier": "official",
+      "tags": [
+        "travel"
+      ]
+    },
+    {
+      "id": "ac24f4f3fe0e4038",
+      "title": "DSP-150 form lets Mexicans enter the United States without a tourist visa in their passports: Who can apply and what documents are needed",
+      "summary": "",
+      "url": "https://news.google.com/rss/articles/CBMigAJBVV95cUxQa3dmUlFQY2NZdGlvNG5NTFpJbnI5ZXMxUjV6ajFNeDhFS18weThKOGdINzFBcVBfRGlVSmJ4YmlITHdfUzdUNE9TRHF6aVBRRHZ5SHJDQXRWY3lNRTVqbE5TelNnVjZqVk1FeENkMUREaGRCNDVRYkxLRjNWVWQ4UUVZeHRpZHVIUEdCRG1vc3FEMUVwOEVVTGdvLTQ4WFdTM3E0NmxXVWRQcExTWEltcjJHTlhiS280Zm1MNWVsUjNEUk9sX3NDYjVtNFFpQzl4RVdmd3FFWENCbFBFU0dKUjFUb2Ryd29QMjRqU3dsbVo5SWRGNVRid2FWOW4zLXFV?oc=5",
+      "publishedAt": "2026-11-05T17:36:55.000Z",
+      "sourceName": "El Cronista",
+      "sourceTier": "news",
+      "tags": [
+        "general"
+      ]
+    },
+    {
       "id": "082e095951a8a556",
       "title": "Emerging Trends in Naturalization Cases",
       "summary": "",
@@ -76,12 +124,37 @@
       ]
     },
     {
+      "id": "6d19c1bbde56b586",
+      "title": "Democratic Control of Congress Could Reshape H-1B Visa Policy and U.S.-India Trade Relations",
+      "summary": "",
+      "url": "https://news.google.com/rss/articles/CBMivAFBVV95cUxPUjBraVJqWC1QUXN3LTVWdmxzcE5tcXIzXzBGdE0wZVNGSEVfLXJYcS1KTUFmTkpETXdqdXRtUUZhR3lqT1ZJNVZvU0RDWHFjMGVDY0NPd2RmczBBVlNvY29uVktMd1dYbHZGVXlRQW1oVDNFYWZGQlYwUHhpbmhZYURfRVFBYkx5SlpmSXdPTmdOYXdERUs4NUlrQ005VkV0eWRNVkR5WlFURmdaazRzR3VxOGxDWFE2Qk9yRA?oc=5",
+      "publishedAt": "2026-11-05T16:06:48.000Z",
+      "sourceName": "INDIA New England News",
+      "sourceTier": "news",
+      "tags": [
+        "h1b",
+        "uscis-policy"
+      ]
+    },
+    {
       "id": "891411b712da4ab7",
       "title": "Confirmed by USCIS | The citizenship test got harder: there are now 128 questions, and you have to get more right",
       "summary": "",
       "url": "https://news.google.com/rss/articles/CBMi5AFBVV95cUxOMlNxM00yWGpLUm5Tc1IyWG53dGNTSjY1M0ZVM2l1bFlubU9nT0RqUEVVUWxYdzFXazlLRjQ5bzZ5REpkbVpXaFYxMzlYdlhUWVYxQThRMkZPYzdVS1ZHMUdKcjVLb1Nfb2lxSjdpMVpIX0NOenNNTXVNMnlPMHJ0bHBpTm5VT0hmN1dBdm5YRENqRGh0d2dhTkRoNzhkSHVDWnlPb1luRzhJdU44VGYwaW1xNWlCWFFqckkwX1VtdFlyUGV4R2JPdkVOQktScnVNcEU4dEQ4SmM0UXkydm9Ua0JYUnM?oc=5",
       "publishedAt": "2026-11-05T15:35:47.000Z",
       "sourceName": "El Cronista",
+      "sourceTier": "news",
+      "tags": [
+        "general"
+      ]
+    },
+    {
+      "id": "c1836354e997bf4d",
+      "title": "Court to consider the reach of Article III courts in immigration contract dispute",
+      "summary": "",
+      "url": "https://www.scotusblog.com/2026/11/court-to-consider-the-reach-of-article-iii-courts-in-immigration-contract-dispute/",
+      "publishedAt": "2026-11-05T14:30:00.000Z",
+      "sourceName": "SCOTUSblog",
       "sourceTier": "news",
       "tags": [
         "general"
@@ -133,6 +206,18 @@
       "sourceTier": "news",
       "tags": [
         "green-card"
+      ]
+    },
+    {
+      "id": "abebfba61fcc6d9d",
+      "title": "Immigration after the midterms: A new Congress, but who holds the power?",
+      "summary": "",
+      "url": "https://news.google.com/rss/articles/CBMi1wFBVV95cUxPamkyeXY2X1h1RGVvekFWa3FEcmo3WGxaU2M4ZEVySXdmTWllOHVwa0hkWU5ZRG01czkzRFJlcVZyMVhpWV9hRkp0NnJYcmYycGFRTF9NZFpvNVl4dzBuQk9BaDBZZ3FCTnNhajRRM3dRNmVTaU5abGFybWdwcWtHdHc0SDdPRVBWSjMtemNjV1FkZ294cTVjSzhIRkpvam9Kb3NGT21uNEhVY2lpQzlrRGlVU1NRSkVPR2xicFZGMldrcllNUjhIN2RGMXlqRkJSdGk5U1Zta9IB3AFBVV95cUxNSkE4YS1YRS1XR1RfeENVVEJ2WllrV2pkTGp4UkFSU0RoWmpyU2pRc3l5OWZJQXdtU1VMOFNHSzduYU4yUDRIN3ZqcDRpRGhhTW9pYXBkRDBJdC1lT3h3ZzdtMWtGZl9QV0lFMUdHZXpEX1dyaHk5bm5zVndvSUJPYzdVRzhtWDIxbDB0d2FTZFo3RkREd0JId0tHR1FvT1pwc1NhNGptZW9STTdCemc3Z3BfUWZHSzRNN3lLeDU4d3FXMGV1M2hrRFo2UUNoaG9QS2JMZVF5c2tUdWJp?oc=5",
+      "publishedAt": "2026-11-05T10:06:00.000Z",
+      "sourceName": "The Times of India",
+      "sourceTier": "news",
+      "tags": [
+        "general"
       ]
     },
     {
@@ -257,6 +342,18 @@
       ]
     },
     {
+      "id": "b67bfcb6f3dfc018",
+      "title": "Will US Midterm Election Results 2026 Impact H-1B Visas?",
+      "summary": "",
+      "url": "https://news.google.com/rss/articles/CBMimAFBVV95cUxPenZ2eXlENUhBcHRHNWdzRl9OVHBpMmtPUVpfTHYyN2YtOWgzeGZKcmdOa2x3a1gyWnY3T2drdVBnbEF0dzlqTjBrcTdabHZYUEtZX2pjc0ItdmFpU01OTHh6RGhMcGdIa1FjN2lXcmpjRDltMkg0VDVScVVtWFlhdHlXd3dKcDJYeEo1cFdvMTRzaDRYbGZsTg?oc=5",
+      "publishedAt": "2026-11-04T12:26:09.000Z",
+      "sourceName": "IndianEagle",
+      "sourceTier": "news",
+      "tags": [
+        "h1b"
+      ]
+    },
+    {
       "id": "20e1186b6f13735f",
       "title": "US midterms: Will Democratic control of Congress bring relief to Indian H-1B holders?",
       "summary": "",
@@ -282,6 +379,30 @@
       ]
     },
     {
+      "id": "202fa67045bd34d1",
+      "title": "Video | US Midterms Elections | H-1B Visa Uncertainty Weighs On Indian American Voters",
+      "summary": "",
+      "url": "https://news.google.com/rss/articles/CBMisAFBVV95cUxOdi10ODVnb2JfemlnNWg1WUMyNmFVaE80Z2kyaDJFQ1FMU1dZb2dYTXlOVF81OW9GN2MyQjhYZTNXTHFuZ1ZsUlZCYmwtcl9vNDVraUlZZmxZdTVHQm1QZ0hDQUlCMHQ1dEpLcHd1RTI0cWNYYlFKNEZZd2FpdlRRbFpZZXlBaVBsUTFNWlcxTG1qNm91MlZraWFsSDludjNaREVFQkFmMjBBT3ZEVzhBeg?oc=5",
+      "publishedAt": "2026-11-04T00:44:08.000Z",
+      "sourceName": "NDTV",
+      "sourceTier": "news",
+      "tags": [
+        "h1b"
+      ]
+    },
+    {
+      "id": "ce6aada9e944f950",
+      "title": "ICE Washington, D.C. arrests illegal alien, gang member in Fairfax County, Va.",
+      "summary": "The ICE Washington, D.C. Fugitive Operations Team apprehended Walter Alexander Soto-Rodriguez in Alexandria Oct. 29. Soto-Rodriguez is a documented member of the MS-13 Gangsters Clique.",
+      "url": "https://www.ice.gov/news/releases/ice-washington-dc-arrests-illegal-alien-gang-member-fairfax-county-va",
+      "publishedAt": "2026-11-03T19:20:00.000Z",
+      "sourceName": "ICE Newsroom",
+      "sourceTier": "official",
+      "tags": [
+        "enforcement"
+      ]
+    },
+    {
       "id": "f7eaeebb93bc83a4",
       "title": "Alien from Canada Charged with Falsely Claiming to be a US Citizen to Register to Vote",
       "summary": "An alien from Canada was arrested and charged with falsely claiming to be a U.S. citizen to register to vote. The U.S. Attorney’s Office for the Western District of Missouri made the announcement. U.S. Citizenship and I…",
@@ -290,6 +411,31 @@
       "sourceName": "USCIS Newsroom",
       "sourceTier": "official",
       "tags": [
+        "enforcement"
+      ]
+    },
+    {
+      "id": "6fe814bfd839bb15",
+      "title": "USCIS Rule: Work permit validity cut from 5 years to 18 months for millions of immigrants with pending cases",
+      "summary": "",
+      "url": "https://news.google.com/rss/articles/CBMi2gFBVV95cUxOb09NV1loNHF0eW1VOHdpOGFYRFlMbGtUdmZUYnlFUmg0X3FvUVRpVzA3MnQ2Y2U2bU8zd0Vldm5pUWM5OUdNX1hsanQ4ODNsVmJta0FnTEZ3US1saEhTb1JHMnp3eWhHSDJXajQ0MGVvQ2ZYMjltVHd3Mko0OEJ2SXdVeWhvR1ZZLTR2YUs1TWpmX1VjNkVYMkRSdnNwYjZPMUNRd19RZ0loQVJaOThkdEdzaEMxdFlxZ1dWTWtIS2NiSDhPZGFZNW55YVBkbWlqVEhlaTNPQ3Vudw?oc=5",
+      "publishedAt": "2026-11-03T15:48:13.000Z",
+      "sourceName": "El Cronista",
+      "sourceTier": "news",
+      "tags": [
+        "uscis-policy"
+      ]
+    },
+    {
+      "id": "f5faa8abfddaf586",
+      "title": "ICE requests transfer of criminal illegal aliens, California jail chooses lockdown instead",
+      "summary": "On Oct. 27, six ICE agents arrived at the Monterey County Jail in Salinas requesting custody transfer of three suspected criminal illegal aliens. What should have been a simple, routine operation quickly went sideways.",
+      "url": "https://www.ice.gov/news/releases/ice-requests-transfer-criminal-illegal-aliens-california-jail-chooses-lockdown",
+      "publishedAt": "2026-11-03T14:17:59.000Z",
+      "sourceName": "ICE Newsroom",
+      "sourceTier": "official",
+      "tags": [
+        "general",
         "enforcement"
       ]
     },
@@ -397,6 +543,19 @@
       ]
     },
     {
+      "id": "4d2d9f4f06a3b9ce",
+      "title": "ICE Houston deports criminal illegal alien and accused child rapist who was granted conditional permanent resident status by Biden administration",
+      "summary": "ICE officers removed Christian Ruvalcaba-Salas, a 28-year-old criminal illegal alien and accused child rapist, to his home country of Mexico Oct. 16. He was granted conditional permanent resident status by the Biden adm…",
+      "url": "https://www.ice.gov/news/releases/ice-houston-deports-criminal-illegal-alien-and-accused-child-rapist-who-was-granted",
+      "publishedAt": "2026-11-02T16:19:13.000Z",
+      "sourceName": "ICE Newsroom",
+      "sourceTier": "official",
+      "tags": [
+        "green-card",
+        "enforcement"
+      ]
+    },
+    {
       "id": "cab1ab1030b97588",
       "title": "Targeting H-1B Visa Holders Poses Significant Economic Risks to America",
       "summary": "",
@@ -419,6 +578,18 @@
       "tags": [
         "h1b",
         "uscis-policy"
+      ]
+    },
+    {
+      "id": "3aa30bed9a605e9a",
+      "title": "ICE arrests more than 180 illegal aliens during 5-day operation in Alabama",
+      "summary": "Many of the aliens arrested have criminal histories that include charges such as aggravated assault, domestic violence, sexual assault, assault on a law enforcement officer, driving under the influence and criminal impe…",
+      "url": "https://www.ice.gov/news/releases/ice-arrests-more-180-illegal-aliens-during-5-day-operation-alabama",
+      "publishedAt": "2026-11-02T15:37:22.000Z",
+      "sourceName": "ICE Newsroom",
+      "sourceTier": "official",
+      "tags": [
+        "enforcement"
       ]
     },
     {
@@ -492,6 +663,43 @@
       "sourceTier": "news",
       "tags": [
         "general"
+      ]
+    },
+    {
+      "id": "b4638b5bb8b76e10",
+      "title": "Chatting with Charlie | November 2026 Visa Bulletin Reaction",
+      "summary": "",
+      "url": "https://news.google.com/rss/articles/CBMifEFVX3lxTE50NFJKTHplWWpwNTdfQnZuMzZYS2V5M0h6NWM4aEtBXy13MkZiSWdjb2g1QUQ4WEM3S3d6MXlwcU4zd3BKYzJGa0FoMjFucVVzMkd1R0Z2M0VpUWMtRnVyVTN6Z2JpYmNFLWFnaGxISjFPcWJRMWR1RENuWTc?oc=5",
+      "publishedAt": "2026-10-30T18:11:51.000Z",
+      "sourceName": "WR Immigration",
+      "sourceTier": "news",
+      "tags": [
+        "visa-bulletin"
+      ]
+    },
+    {
+      "id": "5c5c54d6e914a6f5",
+      "title": "Illegal alien accused of assaulting NYPD officer released, now on the loose",
+      "summary": "ICE lodged a detainer with Queens Central Booking Oct. 7 for Alpha Bah after his arrest on charges including aggravated assault on a police officer with a deadly weapon, resisting arrest, obstructing governmental admini…",
+      "url": "https://www.ice.gov/news/releases/illegal-alien-accused-assaulting-nypd-officer-released-now-loose",
+      "publishedAt": "2026-10-30T13:09:40.000Z",
+      "sourceName": "ICE Newsroom",
+      "sourceTier": "official",
+      "tags": [
+        "general",
+        "enforcement"
+      ]
+    },
+    {
+      "id": "8b44d06a5c564772",
+      "title": "CBP seizes more than $250,000 in undeclared jewelry at PHL Airport; initiates Global Entry® revocation",
+      "summary": "PHILADELPHIA – U.S. Customs and Border Protection officers seized over $250,000 in undeclared jewelry from a Global Entry® member arriving from Amsterdam, Netherlands at Philadelphia International Airport on Oct. 25. CB…",
+      "url": "https://www.cbp.gov/newsroom/local-media-release/cbp-seizes-more-250000-undeclared-jewelry-phl-airport-initiates-global",
+      "publishedAt": "2026-10-30T12:52:50.000Z",
+      "sourceName": "CBP Newsroom",
+      "sourceTier": "official",
+      "tags": [
+        "travel"
       ]
     },
     {
@@ -603,6 +811,18 @@
       ]
     },
     {
+      "id": "76df35d1f81f559d",
+      "title": "Dozens of illegal aliens arrested in nationwide voter fraud crackdown",
+      "summary": "ICE announced the arrest of dozens of individuals in connection with alleged voter fraud and election-related offenses across the United States, including numerous cases of aliens admitting to unlawfully registering to…",
+      "url": "https://www.ice.gov/news/releases/dozens-illegal-aliens-arrested-nationwide-voter-fraud-crackdown",
+      "publishedAt": "2026-10-29T10:55:45.000Z",
+      "sourceName": "ICE Newsroom",
+      "sourceTier": "official",
+      "tags": [
+        "enforcement"
+      ]
+    },
+    {
       "id": "0bfd74ad8c56fd6d",
       "title": "October 2026 Visa Bulletin",
       "summary": "",
@@ -624,18 +844,6 @@
       "sourceTier": "news",
       "tags": [
         "h1b"
-      ]
-    },
-    {
-      "id": "37fdffb3fce97311",
-      "title": "November 2026 Visa Bulletin",
-      "summary": "",
-      "url": "https://news.google.com/rss/articles/CBMid0FVX3lxTE42dUFMYk5oeks3ODdRU3B6NXFEenlGQlpKVVFTa3dSdFBIUlAwbWhUbHI3WDRKenVoaGdiOUdJMHBZNFFrdWQ2NEE5Q3REV2dHRmppTHNSU0ZCaUhKb3VjRENwN0N6N0stUDJpZVlCR29EcmVteWpr?oc=5",
-      "publishedAt": "2026-10-28T23:47:06.000Z",
-      "sourceName": "International Legal and Business Services Group",
-      "sourceTier": "news",
-      "tags": [
-        "visa-bulletin"
       ]
     },
     {
@@ -675,15 +883,15 @@
       ]
     },
     {
-      "id": "95703ac0e978e5e8",
-      "title": "Trump’s Visa Crackdown Has an Exception: His Friends",
-      "summary": "",
-      "url": "https://news.google.com/rss/articles/CBMinAFBVV95cUxOdnFPSDc3TEM4ckIzUGREb240bHl6R2NldlpaQ3FZZXZiM2FXSHI4QWF4TzE3c0hBTHV1WnNWQVFkZDE1TmxqZl8zaTNidWdyd1J4S2xNdWRvbjFud1ZIdnRfZ1RyQnl0aGc5SkJYTVhJSVMySC1RS3VFOVlkdUZzcjRyeHhXVUFZcHFjTkFVbVV2bl82X2t0eXduWGQ?oc=5",
-      "publishedAt": "2026-10-28T07:00:00.000Z",
-      "sourceName": "Mother Jones",
-      "sourceTier": "news",
+      "id": "c9a91aae21fa9c1b",
+      "title": "ICE arrests criminal illegal alien convicted of shooting a man in face in Tennessee",
+      "summary": "ICE New Orleans arrested Aldo David Herrera-Andino, a 22-year-old criminal illegal alien from Honduras convicted of felony reckless aggravated assault, during a targeted enforcement operation in Nashville Oct. 6.",
+      "url": "https://www.ice.gov/news/releases/ice-arrests-criminal-illegal-alien-convicted-shooting-man-face-tennessee",
+      "publishedAt": "2026-10-28T15:44:42.000Z",
+      "sourceName": "ICE Newsroom",
+      "sourceTier": "official",
       "tags": [
-        "general"
+        "enforcement"
       ]
     },
     {
@@ -709,6 +917,18 @@
       "tags": [
         "h1b",
         "uscis-policy"
+      ]
+    },
+    {
+      "id": "95703ac0e978e5e8",
+      "title": "Trump’s Visa Crackdown Has an Exception: His Friends",
+      "summary": "",
+      "url": "https://news.google.com/rss/articles/CBMinAFBVV95cUxOdnFPSDc3TEM4ckIzUGREb240bHl6R2NldlpaQ3FZZXZiM2FXSHI4QWF4TzE3c0hBTHV1WnNWQVFkZDE1TmxqZl8zaTNidWdyd1J4S2xNdWRvbjFud1ZIdnRfZ1RyQnl0aGc5SkJYTVhJSVMySC1RS3VFOVlkdUZzcjRyeHhXVUFZcHFjTkFVbVV2bl82X2t0eXduWGQ?oc=5",
+      "publishedAt": "2026-10-28T07:00:00.000Z",
+      "sourceName": "Mother Jones",
+      "sourceTier": "news",
+      "tags": [
+        "general"
       ]
     },
     {
@@ -856,6 +1076,31 @@
       ]
     },
     {
+      "id": "a4aa7dccc311068b",
+      "title": "Illegal alien vandalizes Iwo Jima Memorial in Quantico with sledgehammer",
+      "summary": "Miguel Alonso Maldonado Soriano, an illegal alien from Mexico, has been charged with felony destruction of property and trespassing with intent to damage property.",
+      "url": "https://www.ice.gov/news/releases/illegal-alien-vandalizes-iwo-jima-memorial-quantico-sledgehammer",
+      "publishedAt": "2026-10-26T16:52:49.000Z",
+      "sourceName": "ICE Newsroom",
+      "sourceTier": "official",
+      "tags": [
+        "general",
+        "enforcement"
+      ]
+    },
+    {
+      "id": "847fd4542755b213",
+      "title": "ICE arrests violent criminal illegal alien with history of battery and assault and obstruction of police, driving under the influence, and cruelty towards wife",
+      "summary": "On October 18, ICE arrested Serferino Trinidad Ortega, a criminal illegal alien from Mexico, during a targeted enforcement operation.",
+      "url": "https://www.ice.gov/news/releases/ice-arrests-violent-criminal-illegal-alien-history-battery-and-assault-and",
+      "publishedAt": "2026-10-26T16:31:00.000Z",
+      "sourceName": "ICE Newsroom",
+      "sourceTier": "official",
+      "tags": [
+        "enforcement"
+      ]
+    },
+    {
       "id": "8ed95cf0b3c629bd",
       "title": "Litigation-Related Update: Sileiri Doe Class Members May Request Reopening or Reconsideration of an Adverse Decision Without a Fee",
       "summary": "On Sept. 28, 2026, the U.S. District Court for the District of Massachusetts issued an order requiring DHS to remediate certain adverse consequences for the class of aliens paroled into the United States after schedulin…",
@@ -904,78 +1149,15 @@
       ]
     },
     {
-      "id": "e436110803aaea58",
-      "title": "Latest State Department Visa Bulletins: Mixed Results for EB-3 Applicants",
+      "id": "435b47068720ae83",
+      "title": "Immigration briefing: Ukraine TPS extended; visa slow-walk claim; VT ICE protests",
       "summary": "",
-      "url": "https://news.google.com/rss/articles/CBMinAFBVV95cUxNQXRRUG5vVWo3LVN2eGpOM2FsRFdkeENLUjBKanhUN3hQZHkyZFd1RS1GWkh2MHRPd1pTWWFDNlVtckRwTnhUSUgwR1d2QTJ2R2dMRFFQZFpTUmVBYlBhUVV1S2pCUzBQckVYY2RqVGxQeldETjNidFUxdV8wMHFLbUlUeExRX0ctQXQ2VUdvOG1Pc2tSemw3TWI2cTI?oc=5",
-      "publishedAt": "2026-10-23T17:34:57.000Z",
-      "sourceName": "LeadingAge",
+      "url": "https://news.google.com/rss/articles/CBMiwAFBVV95cUxQQUptOG5XVWQyaVZvUVR2cWZFVzMtNDZsVWt6dnlCWnVUTnVQVWc3ZjAyV1IxZ0lFMzlUcUdjVXJPclM0U1hteUtjZzQyaVphM3Y5eFp2ZWdsYUItNzhrdUpSRzdGWDNLcXRRSVNEWDNCQTI4MXo2MnN3UGd2bE15WTZRbDF6U1FWbUprUlZfVDRSeDdHdkdieGpsQkRjeFNIc1U1UlJEMG5OTkJuVnVraXYweWNycFZJYkFIUENYbjY?oc=5",
+      "publishedAt": "2026-10-24T07:00:00.000Z",
+      "sourceName": "NPR",
       "sourceTier": "news",
       "tags": [
-        "visa-bulletin",
-        "green-card"
-      ]
-    },
-    {
-      "id": "4f133691849d0d6a",
-      "title": "Green Card Update: Visa Bulletin Shows Progress for Some Applicants",
-      "summary": "",
-      "url": "https://news.google.com/rss/articles/CBMioAFBVV95cUxNRTNrZExjejNCajZxOE9yUWpCd2J6eHYtb2VsTlo0WVZSTElFT2xlUkM1RjFzX1ExRG5qNFZ2bE1zeTZtVlhpRjZ4WFZ5MHFHWTJMcmpiR2N5VWZqb0tNSnV6TVQ0N1ZvY01OS1pfWVEydzJ2elJfbGtuV0M5NEFJTVpGR29jcU8tY3NLYVdncHE3Tk02SjlsUERiRXlNdG13?oc=5",
-      "publishedAt": "2026-10-23T07:00:00.000Z",
-      "sourceName": "Newsweek",
-      "sourceTier": "news",
-      "tags": [
-        "visa-bulletin",
-        "green-card"
-      ]
-    },
-    {
-      "id": "dd53efa9c0e87c7b",
-      "title": "Recent Federal Changes to Employment Authorization",
-      "summary": "",
-      "url": "https://news.google.com/rss/articles/CBMikAFBVV95cUxQSFg5WkpacGRxd2xvR3pacUxtQ0pBQnpVcVdoOFNGSDMxSmxoWTFJQWVKcjc5a3BZZXc0WGRKcURnMF9JaEdZaDN0WnNxM2FOUHRfc3ZaODkyaUFMUTBKb0h2aHBZY0VBTmxCT2NoNjc3R3JZMUxpLUJvZUVpTjVEeG5RNW5Kb2RhYlhPbXVmOHo?oc=5",
-      "publishedAt": "2026-10-23T07:00:00.000Z",
-      "sourceName": "American Immigration Council",
-      "sourceTier": "news",
-      "tags": [
-        "general"
-      ]
-    },
-    {
-      "id": "f97c4bd18a5b69f8",
-      "title": "BioSpace: As H-1B Visa Changes Keep Coming, Biopharmas Adjust Hiring Approach",
-      "summary": "",
-      "url": "https://news.google.com/rss/articles/CBMitAFBVV95cUxPZUJlS3NZcE5ibmM5RVRLZTA3Wlk0VGxqdHQwSmFfUFVFSHpJQnlZVHE5emkydEFjblYwbThsUFJ2VjRXWkI4dV9JMzZYRmEwZ3NOZmxzYnpBMng4bkxCWkRoMDJDcmI1MTVwdmpIeTBTd3dQZW0tMVR4Z0gzRzRCZ185NFlSZkU2Z0hNTUJraHE0VUNUcXh6Qi0xYWNVZFUwQk9hRUR0T0YybFB3UWUtOXhzWGY?oc=5",
-      "publishedAt": "2026-10-23T07:00:00.000Z",
-      "sourceName": "Fragomen",
-      "sourceTier": "news",
-      "tags": [
-        "h1b"
-      ]
-    },
-    {
-      "id": "427e951700161b96",
-      "title": "Current Status of the $100,000 H-1B Fee and Related News",
-      "summary": "",
-      "url": "https://news.google.com/rss/articles/CBMiiAFBVV95cUxPNTZoVk9CNEpMUXF1dVM0Y3p0aTlOSzFyMlgzeVF4WkJUWDJTTUtHelZkTmRKNHRnSkMtU2stT1pkVGJDRjVNbGtpc0I2Q0NYY0VaSnNjZ2wwd2x1cF95dWVVd3ZWcFFQNkxzRFVlVU1tanp5R0x0WmJCMGQtY0xWeFpveFJELVFP?oc=5",
-      "publishedAt": "2026-10-23T07:00:00.000Z",
-      "sourceName": "JD Supra",
-      "sourceTier": "news",
-      "tags": [
-        "h1b",
-        "fees"
-      ]
-    },
-    {
-      "id": "65256148836da87a",
-      "title": "TN Visa Alert: Open Your Social Media or Risk Losing Your Work Permit",
-      "summary": "",
-      "url": "https://news.google.com/rss/articles/CBMixAFBVV95cUxQM1g2czlOSlp1WDM3V1NrTjVDMXBDang0aWhvQS1EYmJGZnJhc3VwN3EzX3NYNkg0ZXNWUXgwbThxTUtiTTc4WGFiaC05dElEMUpLd19JZHkwWldBNkRfaDVmRUVLdzZxNzJ1cHVyalpBYW42WnJ3VmpuMmRmNlRvSk9oUWZ2T0VKQnZPeV83VG1qSDMyMlQ1dzlYdjZlcFp3TWFxU0RZZmlmb1FPTUpfVGdnVTNXS1cxZi1lb01VaDE0WEJn?oc=5",
-      "publishedAt": "2026-10-23T07:00:00.000Z",
-      "sourceName": "Latin Times",
-      "sourceTier": "news",
-      "tags": [
-        "general"
+        "tps"
       ]
     },
     {
@@ -1040,6 +1222,31 @@
       ]
     },
     {
+      "id": "35492e9f7b60ad45",
+      "title": "ICE Washington, DC arrests criminal illegal alien gang leader in Maryland",
+      "summary": "On Sept. 11, ICE arrested a 29-year-old criminal illegal alien from El Salvador who is a high-ranking leader of the notorious MS-13 transnational criminal gang.",
+      "url": "https://www.ice.gov/news/releases/ice-washington-dc-arrests-criminal-illegal-alien-gang-leader-maryland",
+      "publishedAt": "2026-10-20T19:07:24.000Z",
+      "sourceName": "ICE Newsroom",
+      "sourceTier": "official",
+      "tags": [
+        "enforcement"
+      ]
+    },
+    {
+      "id": "ba38d334d6f7b3d8",
+      "title": "ICE lodges detainers for Dominican illegal aliens wanted for stabbing off-duty New York City detective",
+      "summary": "ICE New York City has lodged immigration detainers against two Dominican nationals arrested in connection with the alleged stabbing of an off-duty New York City Police Department detective in the Norwood section of the…",
+      "url": "https://www.ice.gov/news/releases/ice-lodges-detainers-dominican-illegal-aliens-wanted-stabbing-duty-new-york-city",
+      "publishedAt": "2026-10-20T16:39:28.000Z",
+      "sourceName": "ICE Newsroom",
+      "sourceTier": "official",
+      "tags": [
+        "general",
+        "enforcement"
+      ]
+    },
+    {
       "id": "f84c91b6f1b8c60f",
       "title": "Massachusetts Man Pleads Guilty to Wire Fraud and the Fraudulent Use of Government Seals",
       "summary": "Mario Cesar Dos Santos, Jr., 50, of Massachusetts, pleaded guilty to one count of wire fraud and one count of fraudulent use of government seals.",
@@ -1070,6 +1277,30 @@
       "url": "https://www.uscis.gov/newsroom/news-releases/massachusetts-man-charged-for-his-role-in-marriage-and-immigration-document-fraud",
       "publishedAt": "2026-10-19T18:20:11.000Z",
       "sourceName": "USCIS Newsroom",
+      "sourceTier": "official",
+      "tags": [
+        "enforcement"
+      ]
+    },
+    {
+      "id": "3a30e67c5585e967",
+      "title": "ICE Boston arrests 82 illegal aliens during 3-day operation in Massachusetts",
+      "summary": "ICE Boston conducted a targeted immigration enforcement operation in southeastern Massachusetts during the week of Sept. 21 to arrest multiple criminal illegal aliens.",
+      "url": "https://www.ice.gov/news/releases/ice-boston-arrests-82-illegal-aliens-during-3-day-operation-massachusetts",
+      "publishedAt": "2026-10-19T16:41:02.000Z",
+      "sourceName": "ICE Newsroom",
+      "sourceTier": "official",
+      "tags": [
+        "enforcement"
+      ]
+    },
+    {
+      "id": "3e83f928ddbb022f",
+      "title": "ICE turns over criminal illegal alien charged in newlyweds’ deaths to Oregon state officials for prosecution after county ignored detainer",
+      "summary": "ICE Enforcement and Removal Operations Seattle transferred Rajinder Kumar, a 32-year-old criminal illegal alien from India to Oregon state custody to face prosecution in connection with the deaths of two newlywed Americ…",
+      "url": "https://www.ice.gov/news/releases/ice-turns-over-criminal-illegal-alien-charged-newlyweds-deaths-oregon-state-officials",
+      "publishedAt": "2026-10-15T21:07:58.000Z",
+      "sourceName": "ICE Newsroom",
       "sourceTier": "official",
       "tags": [
         "enforcement"
@@ -1205,6 +1436,18 @@
       "url": "https://www.uscis.gov/newsroom/news-releases/italian-alien-charged-with-voting-in-2024-general-election-and-lying-about-it",
       "publishedAt": "2026-10-07T19:39:26.000Z",
       "sourceName": "USCIS Newsroom",
+      "sourceTier": "official",
+      "tags": [
+        "enforcement"
+      ]
+    },
+    {
+      "id": "73265c23981cf4e8",
+      "title": "ICE Washington, DC arrests criminal illegal alien charged with felony sex crimes in Virginia",
+      "summary": "Officers apprehended Luis Alfonso Garcia-Jimenez Sept. 2. in Manassas.",
+      "url": "https://www.ice.gov/news/releases/ice-washington-dc-arrests-criminal-illegal-alien-charged-felony-sex-crimes-virginia",
+      "publishedAt": "2026-10-06T18:44:19.000Z",
+      "sourceName": "ICE Newsroom",
       "sourceTier": "official",
       "tags": [
         "enforcement"
@@ -1362,6 +1605,19 @@
       ]
     },
     {
+      "id": "79c3fa78da133f4f",
+      "title": "ICE lodges immigration detainer against criminal illegal alien linked to Virginia high school fentanyl overdoses",
+      "summary": "On Aug. 20, the Loudoun County Sheriff's Office arrested Isaac Melendez-Carranza, 31, a criminal illegal alien from El Salvador, for possession with intent to distribute a controlled substance within 1,000 feet of a sch…",
+      "url": "https://www.ice.gov/news/releases/ice-lodges-immigration-detainer-against-criminal-illegal-alien-linked-virginia-high",
+      "publishedAt": "2026-09-28T15:33:58.000Z",
+      "sourceName": "ICE Newsroom",
+      "sourceTier": "official",
+      "tags": [
+        "general",
+        "enforcement"
+      ]
+    },
+    {
       "id": "3adf02e6929ccb0a",
       "title": "Aliens Charged with Illegally Voting and Making False Statements While Applying for US Citizenship",
       "summary": "An Essex County man and a Middlesex County woman, both aliens, were charged with illegally voting in a federal election and making false statements while applying for U.S. citizenship.",
@@ -1380,6 +1636,18 @@
       "url": "https://www.uscis.gov/newsroom/news-releases/nigerian-alien-indicted-for-illegally-voting",
       "publishedAt": "2026-09-25T18:28:13.000Z",
       "sourceName": "USCIS Newsroom",
+      "sourceTier": "official",
+      "tags": [
+        "enforcement"
+      ]
+    },
+    {
+      "id": "aad55ee1ab4854d5",
+      "title": "ICE Nashville arrests criminal illegal alien from Guatemala convicted of child rape",
+      "summary": "ICE New Orleans arrested Alberto Ramirez-Diaz, a 39-year-old criminal illegal alien from Guatemala, Sept. 1, after he was released from the Tennessee Department of Corrections following a conviction for second-degree ch…",
+      "url": "https://www.ice.gov/news/releases/ice-nashville-arrests-criminal-illegal-alien-guatemala-convicted-child-rape",
+      "publishedAt": "2026-09-25T18:26:17.000Z",
+      "sourceName": "ICE Newsroom",
       "sourceTier": "official",
       "tags": [
         "enforcement"

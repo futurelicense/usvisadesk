@@ -1,10 +1,10 @@
-import type { SourceTier } from "./types";
+import type { SourceTier, UpdateTag } from "./types";
 
 export interface FeedSource {
   id: string;
   name: string;
   tier: SourceTier;
-  kind: "rss" | "google-news" | "federal-register";
+  kind: "rss" | "google-news" | "federal-register" | "public-inspection";
   url: string;
   /** Immigration-agency feed: skip topic matching (evergreen/block rules still apply). */
   trusted?: boolean;
@@ -12,6 +12,8 @@ export interface FeedSource {
   requireGovPublisher?: boolean;
   /** Keep only items whose title matches. */
   requireTitle?: RegExp;
+  /** Tag added to everything from this source. */
+  alwaysTag?: UpdateTag;
 }
 
 const FR_TYPES = ["RULE", "PRORULE", "NOTICE", "PRESDOCU"];
@@ -28,6 +30,9 @@ function federalRegisterUrl(params: { perPage: number; agencies: string[]; term?
   }
   return `https://www.federalregister.gov/api/v1/documents.json?${q.toString()}`;
 }
+
+/** General-interest feeds only count when the headline itself is about immigration. */
+const IMMIGRATION_TITLE = /immigra|asylum|deport|citizenship|\bvisas?\b|green card|\bTPS\b|H-?1B|refugee/i;
 
 function googleNewsUrl(query: string): string {
   const q = new URLSearchParams({ q: query, hl: "en-US", gl: "US", ceid: "US:en" });
@@ -51,6 +56,43 @@ export const FEED_SOURCES: FeedSource[] = [
     kind: "rss",
     trusted: true,
     url: "https://www.uscis.gov/news/rss-feed/22984",
+  },
+  {
+    // Documents filed for publication, usually a day before they appear in the Register.
+    id: "fr-public-inspection",
+    name: "Federal Register · Public Inspection",
+    tier: "official",
+    kind: "public-inspection",
+    url: "https://www.federalregister.gov/api/v1/public-inspection-documents/current.json",
+  },
+  {
+    id: "ice-news",
+    name: "ICE Newsroom",
+    tier: "official",
+    kind: "rss",
+    trusted: true,
+    alwaysTag: "enforcement",
+    // ICE also covers counterfeit goods and drug cases.
+    requireTitle: /\baliens?\b|immigra|deport|removal|\bvisas?\b|detainer|asylum|SEVP|SEVIS|student/i,
+    url: "https://www.ice.gov/rss/news/356",
+  },
+  {
+    id: "cbp-news",
+    name: "CBP Newsroom",
+    tier: "official",
+    kind: "rss",
+    trusted: true,
+    // CBP is mostly seizures and trade; keep traveler and immigration news.
+    requireTitle: /\baliens?\b|immigra|\bvisas?\b|global entry|entry-exit|biometric|traveler|asylum|parole|green card/i,
+    url: "https://www.cbp.gov/rss/newsroom/media-releases",
+  },
+  {
+    id: "dol-news",
+    name: "Department of Labor",
+    tier: "official",
+    kind: "rss",
+    requireTitle: /H-?1B|H-?2[AB]|foreign labor|labor certification|\bPERM\b|\bvisas?\b|immigra|foreign workers?/i,
+    url: "https://www.dol.gov/rss/releases.xml",
   },
   {
     id: "fr-immigration",
@@ -97,6 +139,22 @@ export const FEED_SOURCES: FeedSource[] = [
     requireGovPublisher: true,
     requireTitle: /visa bulletin/i,
     url: googleNewsUrl('"visa bulletin" (site:travel.state.gov OR site:uscis.gov) when:120d'),
+  },
+  {
+    id: "npr-news",
+    name: "NPR",
+    tier: "news",
+    kind: "rss",
+    requireTitle: IMMIGRATION_TITLE,
+    url: "https://feeds.npr.org/1003/rss.xml",
+  },
+  {
+    id: "scotusblog",
+    name: "SCOTUSblog",
+    tier: "news",
+    kind: "rss",
+    requireTitle: IMMIGRATION_TITLE,
+    url: "https://www.scotusblog.com/feed/",
   },
   {
     id: "gnews-greencard",

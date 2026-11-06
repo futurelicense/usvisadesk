@@ -12,6 +12,7 @@ export type UpdateTag =
   | "students"
   | "travel"
   | "enforcement"
+  | "pre-publication"
   | "general";
 
 export interface UpdateItem {

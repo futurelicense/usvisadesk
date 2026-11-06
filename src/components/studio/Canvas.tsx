@@ -1,0 +1,172 @@
+"use client";
+
+import {
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+  type Ref,
+  useLayoutEffect,
+  useRef,
+} from "react";
+import {
+  FORMATS,
+  headlineSize,
+  isDraggable,
+  readableOn,
+  sourceHost,
+  sourceLine,
+  TEMPLATES,
+} from "@/lib/studio/draft";
+import type { Brand, Design, ElementId } from "@/lib/studio/types";
+import type { UpdateItem } from "@/lib/types";
+
+const FONTS: Record<Design["font"], { display: string; text: string }> = {
+  editorial: {
+    display: "var(--font-usvisa-display), Georgia, serif",
+    text: "var(--font-usvisa-sans), Arial, sans-serif",
+  },
+  modern: {
+    display: "var(--font-usvisa-sans), Arial, sans-serif",
+    text: "var(--font-usvisa-sans), Arial, sans-serif",
+  },
+  classic: { display: "Georgia, serif", text: "Arial, Helvetica, sans-serif" },
+};
+
+const MIN_FIT = 0.5;
+
+/** Height the text needs. Uses layout sizes, so dragging an element doesn't count as overflow. */
+function neededHeight(main: HTMLElement): number {
+  const children = [...main.children] as HTMLElement[];
+  const gap = parseFloat(getComputedStyle(main).rowGap) || 0;
+  return children.reduce((sum, el) => sum + el.offsetHeight, 0) + gap * Math.max(0, children.length - 1);
+}
+
+/** Shrinks the text until it fits, and flags the result for the studio's warning. */
+function fitText(main: HTMLElement) {
+  let fit = 1;
+  main.style.setProperty("--fit", "1");
+  while (fit > MIN_FIT && neededHeight(main) > main.clientHeight) {
+    fit = Math.max(MIN_FIT, fit - 0.04);
+    main.style.setProperty("--fit", String(fit));
+  }
+  main.dataset.overflow = String(neededHeight(main) > main.clientHeight + 1);
+}
+
+export interface CanvasInteraction {
+  selected: ElementId | null;
+  editing: ElementId | null;
+  onPointerDown: (id: ElementId, event: ReactPointerEvent<HTMLElement>) => void;
+  onCommitText: (id: ElementId, text: string) => void;
+}
+
+interface CanvasProps {
+  design: Design;
+  item: UpdateItem;
+  brand: Brand;
+  stageRef?: Ref<HTMLDivElement>;
+  interaction?: CanvasInteraction;
+}
+
+/** Draws the graphic at full size. The parent scales it down to fit the screen. */
+export function Canvas({ design, item, brand, stageRef, interaction }: CanvasProps) {
+  const { width, height } = FORMATS[design.format];
+  const fonts = FONTS[design.font];
+  const pad = design.format === "story" ? { x: 88, y: 230 } : { x: 88, y: 84 };
+  const host = sourceHost(item.url);
+  const mainRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const main = mainRef.current;
+    if (!main) return;
+    fitText(main);
+    // Web fonts can finish loading after the first pass and change how lines wrap.
+    let active = true;
+    document.fonts?.ready.then(() => {
+      if (active) fitText(main);
+    });
+    return () => {
+      active = false;
+    };
+  }, [design.headline, design.body, design.stat, design.format, design.font, design.template, design.scale]);
+
+  function part(
+    id: ElementId,
+    text: string,
+    className: string,
+    size: number,
+    placeholder?: string,
+    prefix?: string,
+  ) {
+    const empty = !text.trim();
+    if (empty && !(interaction && placeholder)) return null;
+
+    const offset = design.offsets[id] ?? { x: 0, y: 0 };
+    const style: CSSProperties = {
+      // --fit is only set on the main text area, so the footer keeps its size.
+      fontSize: `calc(${size * (design.scale[id] ?? 1)}px * var(--fit, 1))`,
+      transform: offset.x || offset.y ? `translate(${offset.x}px, ${offset.y}px)` : undefined,
+    };
+    const selected = interaction?.selected === id;
+    const editing = interaction?.editing === id;
+    const label = `${prefix ?? ""}${text}`;
+
+    return (
+      <div
+        key={id}
+        data-element={id}
+        // Placeholders only guide the editor; they never appear in the exported image.
+        data-export-ignore={empty ? "true" : undefined}
+        className={`el ${className}${selected ? " el-selected" : ""}${empty ? " el-empty" : ""}${
+          interaction && isDraggable(id) ? " el-draggable" : ""
+        }`}
+        style={style}
+        contentEditable={editing ? "plaintext-only" : undefined}
+        suppressContentEditableWarning
+        onPointerDown={interaction ? (e) => interaction.onPointerDown(id, e) : undefined}
+        onBlur={editing ? (e) => interaction?.onCommitText(id, e.currentTarget.innerText) : undefined}
+      >
+        {empty ? placeholder : label}
+      </div>
+    );
+  }
+
+  const hasStat = Boolean(design.stat.trim());
+  const brandLine = brand.handle || brand.name;
+
+  return (
+    <div
+      ref={stageRef}
+      className={`canvas canvas-${design.template}`}
+      style={
+        {
+          width,
+          height,
+          padding: `${pad.y}px ${pad.x}px`,
+          background: design.palette.background,
+          color: design.palette.ink,
+          "--accent": design.palette.accent,
+          "--badge-ink": readableOn(design.palette.accent),
+          "--display": fonts.display,
+          "--text": fonts.text,
+        } as CSSProperties
+      }
+    >
+      <div className="canvas-top">
+        {part("badge", design.badge, "el-badge", 30)}
+        {/* eslint-disable-next-line @next/next/no-img-element -- user-uploaded data URL */}
+        {brand.logo ? <img className="canvas-logo" src={brand.logo} alt="" /> : null}
+      </div>
+
+      <div className="canvas-main" ref={mainRef}>
+        {part("stat", design.stat, "el-stat", design.format === "square" ? 104 : 124, TEMPLATES[design.template].statHint || undefined)}
+        {part("headline", design.headline, "el-headline", headlineSize(design.headline, design.format, hasStat))}
+        {part("body", design.body, "el-body", design.format === "story" ? 40 : 34, "Add what changed and who it affects")}
+      </div>
+
+      <div className="canvas-foot">
+        {brandLine ? part("handle", brandLine, "el-handle", 30) : null}
+        {part("source", `${sourceLine(item)}${host ? ` · ${host}` : ""}`, "el-source", 24)}
+        {part("disclaimer", design.disclaimer, "el-disclaimer", 22)}
+      </div>
+    </div>
+  );
+}

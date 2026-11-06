@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { ingestAll } from "@/lib/ingest";
+import { isSameOrigin } from "@/lib/request";
 import { readStore } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
@@ -11,17 +12,6 @@ const COOLDOWN_MS = 60_000;
 function hasCronSecret(request: Request): boolean {
   const secret = process.env.CRON_SECRET;
   return Boolean(secret) && request.headers.get("authorization") === `Bearer ${secret}`;
-}
-
-/** Blocks cross-site browser requests (the Refresh button sends a same-origin POST). */
-function isSameOrigin(request: Request): boolean {
-  const origin = request.headers.get("origin");
-  if (!origin) return false;
-  try {
-    return new URL(origin).host === request.headers.get("host");
-  } catch {
-    return false;
-  }
 }
 
 async function runRefresh(force: boolean) {

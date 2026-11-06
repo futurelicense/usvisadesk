@@ -1,5 +1,3 @@
-import dns from "node:dns";
-import net from "node:net";
 import Parser from "rss-parser";
 import { FEED_SOURCES, type FeedSource } from "./sources";
 import {
@@ -11,53 +9,30 @@ import {
   stripHtml,
   tagItem,
 } from "./filter";
+import { fetchWithRetry } from "./http";
 import { makeId, mergeItems, readStore, writeStore } from "./store";
-import type { UpdateItem, UpdatesStore } from "./types";
+import type { UpdateItem, UpdatesStore, UpdateTag } from "./types";
 
-const USER_AGENT = "USVisaDesk/1.1 (visa and green card news aggregator)";
 const RETENTION_DAYS = 90;
 const MAX_ITEMS = 300;
-
-const FETCH_TIMEOUT_MS = 30_000;
-const RETRY_DELAY_MS = 2_000;
-
-// Node's connection racing gives each address only 250ms. Agency CDNs can take several
-// seconds to connect, so on networks without IPv6 every attempt fails with an empty
-// ETIMEDOUT. Try IPv4 first and let the request timeout below decide instead.
-dns.setDefaultResultOrder("ipv4first");
-net.setDefaultAutoSelectFamily(false);
 
 // Google News gives <source> as the publisher name, e.g. "USCIS (.gov)".
 const parser = new Parser<Record<string, unknown>, { source?: string }>({
   customFields: { item: ["source"] },
 });
 
-async function fetchOnce(url: string, accept: string): Promise<Response> {
-  const res = await fetch(url, {
-    headers: { Accept: accept, "User-Agent": USER_AGENT },
-    cache: "no-store",
-    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-  });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res;
-}
-
-async function fetchWithRetry(url: string, accept: string): Promise<Response> {
-  try {
-    return await fetchOnce(url, accept);
-  } catch {
-    await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
-    return fetchOnce(url, accept);
-  }
-}
-
 interface FederalRegisterDoc {
   title?: string;
   abstract?: string;
   html_url?: string;
   publication_date?: string;
+  filed_at?: string;
   type?: string;
   agencies?: { name?: string; raw_name?: string }[];
+}
+
+function withTag(tags: UpdateTag[], extra?: UpdateTag): UpdateTag[] {
+  return extra && !tags.includes(extra) ? [...tags, extra] : tags;
 }
 
 async function fetchRss(source: FeedSource): Promise<UpdateItem[]> {
@@ -108,7 +83,7 @@ async function fetchRss(source: FeedSource): Promise<UpdateItem[]> {
       publishedAt,
       sourceName,
       sourceTier: source.tier,
-      tags: tagItem(title, summary),
+      tags: withTag(tagItem(title, summary), source.alwaysTag),
     });
   }
 
@@ -128,9 +103,10 @@ async function fetchFederalRegister(source: FeedSource): Promise<UpdateItem[]> {
     const summary = shorten(stripHtml(doc.abstract || ""));
     if (!isRelevant(title, summary, url, source.trusted)) continue;
 
-    const publishedAt = parseDate(
-      doc.publication_date ? `${doc.publication_date}T12:00:00.000Z` : null,
-    );
+    const isPreview = source.kind === "public-inspection";
+    const publishedAt =
+      (isPreview ? parseDate(doc.filed_at) : null) ??
+      parseDate(doc.publication_date ? `${doc.publication_date}T12:00:00.000Z` : null);
     if (!publishedAt) continue;
 
     // Prefer the most specific agency (e.g. USCIS over its parent DHS).
@@ -148,7 +124,10 @@ async function fetchFederalRegister(source: FeedSource): Promise<UpdateItem[]> {
       publishedAt,
       sourceName: `${source.name}${agency ? ` · ${agency}` : ""}${docType}`,
       sourceTier: "official",
-      tags: tagItem(title, `${summary} federal register`),
+      tags: [
+        ...tagItem(title, `${summary} federal register`),
+        ...(isPreview ? (["pre-publication"] as const) : []),
+      ],
     });
   }
 
@@ -174,7 +153,7 @@ async function fetchSource(
 ): Promise<{ items: UpdateItem[]; result: SourceResult }> {
   try {
     const items =
-      source.kind === "federal-register"
+      source.kind === "federal-register" || source.kind === "public-inspection"
         ? await fetchFederalRegister(source)
         : await fetchRss(source);
     return { items, result: { id: source.id, count: items.length } };
