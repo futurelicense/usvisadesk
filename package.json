@@ -7,13 +7,19 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "ingest": "tsx scripts/ingest.ts",
-    "test": "tsx --test \"src/lib/**/*.test.ts\""
+    "ingest": "node --env-file-if-exists=.env.local --import tsx scripts/ingest.ts",
+    "test": "tsx --test \"src/lib/**/*.test.ts\"",
+    "db:migrate": "node --env-file-if-exists=.env.local --import tsx scripts/migrate.ts",
+    "db:seed": "node --env-file-if-exists=.env.local --import tsx scripts/seed.ts",
+    "db:setup": "npm run db:migrate && npm run db:seed",
+    "worker": "node --env-file-if-exists=.env.local --import tsx scripts/worker.ts",
+    "test:db": "ALLOW_PRIVATE_SOURCE_HOSTS=1 node --env-file-if-exists=.env.local --env-file-if-exists=.env.test --import tsx --test --test-concurrency=1 \"tests/**/*.test.ts\""
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.6.0",
     "html-to-image": "^1.11.13",
     "next": "16.3.4",
+    "postgres": "^4.1.1",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "rss-parser": "^3.13.0",

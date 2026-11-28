@@ -1,6 +1,5 @@
 import { stripHtml } from "../filter";
 import { fetchWithRetry } from "../http";
-import type { UpdateItem } from "../types";
 
 export const MAX_SOURCE_CHARS = 60_000;
 export const MIN_SOURCE_CHARS = 200;
@@ -68,9 +67,10 @@ async function fetchFederalRegisterText(url: string): Promise<string | null> {
   return doc.abstract ? stripHtml(doc.abstract) : null;
 }
 
-/** Returns the item's text, or null when there isn't enough to draft from. */
-export async function loadSource(item: UpdateItem): Promise<SourceText | null> {
-  if (!canFetchSource(item.url)) return null;
+/** Returns the page's text, or null when there isn't enough to draft from. */
+export async function loadSource(url: string): Promise<SourceText | null> {
+  if (!canFetchSource(url)) return null;
+  const item = { url };
 
   let text: string | null;
   if (/(^|\.)federalregister\.gov$/i.test(new URL(item.url).hostname)) {

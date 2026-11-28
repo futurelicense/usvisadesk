@@ -105,6 +105,10 @@ export function readableOn(hex: string): string {
 export function createDraft(item: UpdateItem, brand: Brand, template = pickTemplate(item)): Design {
   return {
     itemId: item.id,
+    origin: "update",
+    notes: "",
+    references: [],
+    referenceText: "",
     template,
     format: "square",
     palette: brand.palette,
@@ -113,6 +117,28 @@ export function createDraft(item: UpdateItem, brand: Brand, template = pickTempl
     stat: extractStat(template, item),
     headline: item.title,
     body: cleanBody(item.summary),
+    disclaimer: DISCLAIMER,
+    scale: {},
+    offsets: {},
+  };
+}
+
+/** A blank post in the workspace's brand, for announcements that don't start from an update. */
+export function createOriginalDraft(brand: Brand): Design {
+  return {
+    itemId: "",
+    origin: "original",
+    notes: "",
+    references: [],
+    referenceText: "",
+    template: "alert",
+    format: "square",
+    palette: brand.palette,
+    font: brand.font,
+    badge: "Announcement",
+    stat: "",
+    headline: "",
+    body: "",
     disclaimer: DISCLAIMER,
     scale: {},
     offsets: {},
@@ -143,6 +169,12 @@ export function sourceLine(item: UpdateItem): string {
   return `Source: ${item.sourceName} · ${formatSourceDate(item.publishedAt)}`;
 }
 
+/** Original posts show their references, when the editor supplied any. */
+export function referenceLine(design: Design): string {
+  const hosts = design.references.map((r) => r.label || sourceHost(r.url) || r.url).filter(Boolean);
+  return hosts.length ? `Reference: ${hosts.join(", ")}` : "";
+}
+
 /** Google News links are long redirects, so a link is only shown on the graphic if it's direct. */
 export function sourceHost(url: string): string | null {
   try {
@@ -170,9 +202,13 @@ export function applyAiDraft(design: Design, ai: AiDraft): Design {
   };
 }
 
-export function buildCaption(design: Design, item: UpdateItem): string {
+/** The caption keeps the original attribution: the source link, or the post's references. */
+export function buildCaption(design: Design, item: UpdateItem | null): string {
   const text = design.caption?.trim() ? [design.caption] : [design.headline, design.body];
-  return [...text, `Source: ${item.url}`, design.disclaimer]
+  const attribution = item
+    ? [`Source: ${item.sourceName}, ${item.url}`]
+    : design.references.map((r) => `Reference: ${r.label ? `${r.label}, ` : ""}${r.url}`);
+  return [...text, ...attribution, design.disclaimer]
     .map((part) => part.trim())
     .filter(Boolean)
     .join("\n\n");

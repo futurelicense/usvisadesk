@@ -1,18 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import Anthropic from "@anthropic-ai/sdk";
-import type { UpdateItem } from "../types";
-import { AiDraftError, generateAiDraft } from "./ai-draft";
+import { AiDraftError, generateAiDraft, type DraftSubject } from "./ai-draft";
 
-const ITEM: UpdateItem = {
-  id: "a",
+const ITEM: DraftSubject = {
   title: "DHS Raises Fee",
   summary: "",
-  url: "https://www.uscis.gov/x",
+  publisher: "USCIS Alerts",
   publishedAt: "2026-10-14T12:00:00.000Z",
-  sourceName: "USCIS Alerts",
-  sourceTier: "official",
-  tags: ["fees"],
+  kind: "update",
 };
 const SOURCE = { text: "DHS raised the fee to $500 for Form I-129 on October 14, 2026.", truncated: false };
 

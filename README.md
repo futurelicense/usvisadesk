@@ -1,86 +1,110 @@
 # USVisa Desk
 
-Living one-pager for **U.S. visa and green card** updates: official notices first, then filtered news. **Studio** (`/studio`) turns those updates into branded social graphics.
+A platform for following the updates that matter to a niche and turning them into branded social posts. U.S. immigration is the first niche, and employment and labor is the second. Platform admins can add niches and sources from the dashboard without a code change.
+
+- **Updates**: a workspace's feed from the sources it follows, with source, topic, and date filters, bookmarks, and links to the originals.
+- **Studio**: branded PNGs in square, portrait, and story sizes, created from an update or from scratch, with optional AI drafting.
+- **Admin**: the shared source catalog, niche topics, per-niche filters, and source health.
+- The public immigration page at `/` and its "Make a post" links still work.
 
 ## Run locally
 
+Needs Node 20+ and PostgreSQL.
+
 ```bash
 npm install
-npm run ingest   # pull feeds into data/updates.json
+cp .env.example .env.local        # then edit it
+createdb usvisadesk
+npm run db:setup                  # creates tables, seeds niches and sources, imports the old feed cache
+npm run ingest -- --all           # first refresh of every source
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). The first load (or **Refresh feeds**) also pulls if the cache is empty.
+Open http://localhost:3000/signup, create an account with an email listed in `PLATFORM_ADMIN_EMAILS`, and set up a workspace. `/admin` is then available.
 
-## Sources
+## How it fits together
 
-Official:
+| Part | Where |
+|------|-------|
+| Schema | `db/migrations/*.sql`, applied by `npm run db:migrate` |
+| Starting catalog | `src/server/seed-data.ts`, applied by `npm run db:seed`. Seeding only adds what's missing, so admin edits survive. |
+| Connectors (RSS, Federal Register) | `src/server/connectors/` |
+| Scheduler | `src/server/ingest/scheduler.ts` |
+| Niche matching (filters, topics, duplicates) | `src/lib/catalog.ts` |
+| Workspace data access | `src/server/workspace.ts` |
+| Sign-in and sessions | `src/server/auth.ts` |
 
-- USCIS Alerts and All News (USCIS's own RSS feeds)
-- ICE and CBP newsroom RSS, filtered to immigration topics
-- Department of Labor releases, filtered to H-1B, PERM, and foreign labor
-- Federal Register API: USCIS, ICE, and EOIR documents; DHS, CBP, and State filtered by immigration terms
-- Federal Register public inspection: documents filed for publication, usually a day before they appear
-- Visa Bulletin, via Google News limited to `.gov` publishers (travel.state.gov refuses automated requests, so these links go through a Google News redirect)
+### Shared ingestion
 
-News:
+Each source is fetched once per refresh and stored as one record per update, whichever niches use it. Niche rules are applied when a feed is read, so filter changes take effect immediately.
 
-- Two Google News queries (last 14 days) on visas, green cards, and immigration policy
-- NPR and SCOTUSblog, when the headline is about immigration
+- A refresh claims its source with an atomic database update, so overlapping runs (two workers, or a manual refresh during a scheduled one) never fetch the same source twice.
+- Updates are stored by id with upserts, so a retried run rewrites rows instead of duplicating them. Ids are the same hash the old file-based feed used, so existing links still resolve.
+- A failed fetch records the error and tries again sooner, and earlier items stay available. Workspaces see a "coverage may be incomplete" notice for failing or stale sources.
 
-Data is cached in `data/updates.json`, keeping 90 days and up to 300 items. Filter rules are in `src/lib/filter.ts`, with tests in `src/lib/filter.test.ts`.
+### Filters and topics
+
+Each source-to-niche assignment has its own filters: include words (in the title or the whole text), exclude words, topics, and locations. Each niche has a topic list. Keywords ignore case and hyphens, a trailing `*` matches any ending, and short all-caps words such as `ICE` match only in capitals.
+
+The Department of Labor feed shows the sharing: immigration keeps only H-1B, H-2, PERM, and visa items, while employment and labor keeps everything except the weekly claims report.
+
+## Running the scheduler
+
+Pick one:
+
+- `RUN_SCHEDULER=1` makes the web server refresh sources itself, which suits a single server.
+- `npm run worker` runs a separate background refresher.
+- A host's cron can call `GET /api/cron/refresh` with `Authorization: Bearer $CRON_SECRET`.
+
+These can run together safely. `npm run ingest` runs one pass from the command line (`-- --all` refreshes everything).
 
 ## Studio
 
-Each update becomes a draft graphic. Pick one, change the template, format, text, colors, or positions, then download a PNG and copy the caption.
-
-- Formats: square (1080×1080), portrait (1080×1350), and story (1080×1920)
-- Drafts use the source's own wording. Figures such as fee amounts are only filled in when they appear in the source; otherwise the editor asks for them.
-- The source line can't be edited or moved, and the disclaimer can be reworded but not removed.
-- Download stays locked until the "checked against the source" box is ticked, and any edit clears it.
-- Brand and designs are saved in the browser for now (`src/lib/studio/storage.ts`).
+- **From an update**: the headline, summary, publisher, date, and link are preloaded, and the source line can't be edited or removed.
+- **From scratch** (Create post): start with a headline, rough notes, or full copy, and optionally a reference link or pasted text.
+- Drafts save to the workspace automatically after the first change, so opening an update doesn't create one. Reopen them from Drafts.
+- The PNG download and caption copy unlock only after the editor confirms the content was checked. The confirmation is stored against a fingerprint of the words and source, so any content or source change locks them again. Colors and layout don't.
+- Manual creation and export work with AI drafting off.
 
 ### AI drafting
 
-**Draft with AI** reads the source and writes a neutral headline, summary, and caption. It runs when someone clicks, and only uses facts from the source.
+AI drafting uses Claude and needs `ANTHROPIC_API_KEY` on the server. It only uses facts from the source or the editor's notes.
 
-- Set `ANTHROPIC_API_KEY` on the server to turn it on. Everything else in the studio works without it.
-- Government pages, Federal Register documents, NPR, and SCOTUSblog are read automatically. Google News links have no article text, so the studio asks for the text to be pasted.
-- Code checks every figure, date, and form number in a draft against the source and flags any it can't find. A clean result doesn't prove the draft is right, so a person still approves each post.
-- Each draft is saved in `data/ai-drafts.json`, so the same source isn't paid for twice.
-- New drafts are capped per hour (`AI_DRAFT_HOURLY_LIMIT`, default 30), because the studio has no accounts yet.
+- The Studio shows the material each draft used, and labels whether it was retrieved from the linked publication, pasted, or the editor's notes.
+- Code checks every figure, date, and form number in the draft against that material and flags the ones it can't find.
+- Results are saved, so drafting the same text twice doesn't cost twice.
+- Only signed-in workspace members can use it, within `AI_DRAFTS_PER_WORKSPACE_PER_DAY` and a server-wide `AI_DRAFT_HOURLY_LIMIT`.
 
-## Refresh / cron
+## Permissions
+
+- The source catalog, niches, and refresh controls are for platform admins only (`PLATFORM_ADMIN_EMAILS`, or `users.is_platform_admin`). Each Server Action rechecks this.
+- Workspace reads and writes take the workspace from the signed-in member's session and filter by it, so another workspace's draft id returns "not found".
+- Passwords are hashed with scrypt, and only a hash of each session token is stored. Sign-in is throttled per email.
+- Admin-entered source URLs must resolve to public addresses. `ALLOW_PRIVATE_SOURCE_HOSTS=1` lifts this for local testing only.
+
+## Tests
 
 ```bash
-npm run ingest
-# or, while the app is running (add the header if CRON_SECRET is set):
-curl -X POST -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/refresh
+npm test                          # unit tests: matching, topics, AI checks, design rules
+createdb usvisadesk_test
+npm run test:db                   # acceptance checks against a real database (resets usvisadesk_test)
 ```
-
-## API
-
-| Endpoint | Method | Purpose |
-|----------|--------|---------|
-| `/api/refresh` | POST | Re-ingest all feeds. Needs the bearer token or a same-origin request when `CRON_SECRET` is set. Calls without the token are limited to one per minute. |
-| `/api/refresh` | GET | Re-ingest for cron jobs. Always needs the bearer token. |
-| `/api/updates` | GET | Read cached items (`?tier=official\|news`) |
 
 ## Environment
 
+See `.env.example`.
+
 | Variable | Purpose |
 |----------|---------|
-| `CRON_SECRET` | Protects `/api/refresh`. Set this in production. |
-| `USVISA_DATA_DIR` | Where to keep `updates.json` and saved AI drafts (default `./data`). |
-| `ANTHROPIC_API_KEY` | Turns on AI drafting in the studio. |
-| `AI_DRAFT_HOURLY_LIMIT` | Maximum new AI drafts per hour (default 30). |
-
-## Deploying
-
-The cache is a file on disk, so this needs a host with a persistent writable disk (a VPS, or a Render or Fly volume pointed to by `USVISA_DATA_DIR`). On Vercel and other read-only serverless hosts, refresh will fail until the store moves to a database or blob store. Only `readStore` and `writeStore` in `src/lib/store.ts` would need to change.
+| `DATABASE_URL` or `PGHOST`/`PGDATABASE` | The database. |
+| `PLATFORM_ADMIN_EMAILS` | Emails with platform admin access. |
+| `CRON_SECRET` | Protects `/api/cron/refresh` and the legacy `/api/refresh`. |
+| `RUN_SCHEDULER` | `1` to refresh sources inside the web server. |
+| `ANTHROPIC_API_KEY` | Turns on AI drafting. |
+| `AI_DRAFTING` | `off` hides AI drafting even when a key is set. |
+| `AI_DRAFTS_PER_WORKSPACE_PER_DAY`, `AI_DRAFT_HOURLY_LIMIT` | AI usage limits (defaults 50 and 30). |
 
 ## Notes
 
-- Not legal advice; items link out to originals.
-- Relevance filtering drops obvious noise (e.g. credit-card "Visa", USCIS form landing pages).
-- For production, run the refresh on a cron (hourly or every few hours).
+- Not legal advice. Items link to the originals.
+- `data/updates.json` is the old file cache, kept for the one-time import by `npm run db:seed`.

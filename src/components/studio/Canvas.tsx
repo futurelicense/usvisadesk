@@ -12,6 +12,7 @@ import {
   headlineSize,
   isDraggable,
   readableOn,
+  referenceLine,
   sourceHost,
   sourceLine,
   TEMPLATES,
@@ -60,7 +61,8 @@ export interface CanvasInteraction {
 
 interface CanvasProps {
   design: Design;
-  item: UpdateItem;
+  /** Null for an original post. */
+  item: UpdateItem | null;
   brand: Brand;
   stageRef?: Ref<HTMLDivElement>;
   interaction?: CanvasInteraction;
@@ -71,7 +73,8 @@ export function Canvas({ design, item, brand, stageRef, interaction }: CanvasPro
   const { width, height } = FORMATS[design.format];
   const fonts = FONTS[design.font];
   const pad = design.format === "story" ? { x: 88, y: 230 } : { x: 88, y: 84 };
-  const host = sourceHost(item.url);
+  const host = item ? sourceHost(item.url) : null;
+  const attribution = item ? `${sourceLine(item)}${host ? ` · ${host}` : ""}` : referenceLine(design);
   const mainRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
@@ -158,13 +161,13 @@ export function Canvas({ design, item, brand, stageRef, interaction }: CanvasPro
 
       <div className="canvas-main" ref={mainRef}>
         {part("stat", design.stat, "el-stat", design.format === "square" ? 104 : 124, TEMPLATES[design.template].statHint || undefined)}
-        {part("headline", design.headline, "el-headline", headlineSize(design.headline, design.format, hasStat))}
+        {part("headline", design.headline, "el-headline", headlineSize(design.headline, design.format, hasStat), "Your headline")}
         {part("body", design.body, "el-body", design.format === "story" ? 40 : 34, "Add what changed and who it affects")}
       </div>
 
       <div className="canvas-foot">
         {brandLine ? part("handle", brandLine, "el-handle", 30) : null}
-        {part("source", `${sourceLine(item)}${host ? ` · ${host}` : ""}`, "el-source", 24)}
+        {attribution ? part("source", attribution, "el-source", 24) : null}
         {part("disclaimer", design.disclaimer, "el-disclaimer", 22)}
       </div>
     </div>

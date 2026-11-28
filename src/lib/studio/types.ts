@@ -37,6 +37,20 @@ export type AiDraftErrorCode =
   | "unavailable"
   | "failed";
 
+/** What an AI draft was written from, shown to the editor next to the draft. */
+export interface AiSource {
+  /** Retrieved from the linked publication, pasted by the editor, or the editor's own notes. */
+  kind: "retrieved" | "pasted" | "notes";
+  url?: string;
+  text: string;
+  truncated: boolean;
+}
+
+export interface Reference {
+  url: string;
+  label: string;
+}
+
 export interface AiDraft {
   sufficient: boolean;
   headline: string;
@@ -50,10 +64,19 @@ export interface AiDraft {
   unverifiedFigures: string[];
   quoteVerified: boolean;
   truncated: boolean;
+  source?: AiSource;
 }
 
 export interface Design {
+  /** The update this post is about; empty for an original post. */
   itemId: string;
+  origin: "update" | "original";
+  /** Original posts: the editor's headline, rough notes, or full copy. */
+  notes: string;
+  /** Links shown on the graphic and in the caption, for original posts. */
+  references: Reference[];
+  /** Original posts: text the editor pasted from a reference, for AI drafting. */
+  referenceText: string;
   template: TemplateId;
   format: FormatId;
   palette: Palette;

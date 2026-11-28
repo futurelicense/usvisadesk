@@ -1,21 +1,23 @@
 /**
- * Standalone ingest (no Next server required). Uses the same code as the app.
- * Usage: npm run ingest
+ * Refreshes sources once from the command line.
+ * Usage: npm run ingest            (sources that are due)
+ *        npm run ingest -- --all   (every active source)
  */
-import { ingestAll } from "../src/lib/ingest";
+import { sql } from "../src/server/db";
+import { runDueSources } from "../src/server/ingest/scheduler";
 
 async function main() {
-  const { store, sources, errors } = await ingestAll();
-  for (const s of sources) {
-    console.log(`${s.id}: ${s.error ? `FAILED (${s.error})` : `${s.count} items`}`);
+  const results = await runDueSources("cli", { all: process.argv.includes("--all") });
+  for (const r of results) {
+    console.log(`${r.slug || r.sourceId}: ${r.status}${r.status === "success" ? ` (${r.fetched} fetched, ${r.newItems} new)` : r.error ? ` (${r.error})` : ""}`);
   }
-  const official = store.items.filter((i) => i.sourceTier === "official").length;
-  const news = store.items.length - official;
-  console.log(`Wrote ${store.items.length} items (${official} official, ${news} news) → data/updates.json`);
-  if (errors.length) process.exitCode = 1;
+  if (!results.length) console.log("No sources are due.");
+  if (results.some((r) => r.status === "failed")) process.exitCode = 1;
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+main()
+  .catch((err) => {
+    console.error(err);
+    process.exitCode = 1;
+  })
+  .finally(() => sql.end({ timeout: 5 }));

@@ -1,15 +1,5 @@
-import type { UpdateTag } from "./types";
-
-/** Topic terms. Case-insensitive; stems use \w* so "deport" also matches "deportation". */
-const ALLOW =
-  /\b(uscis|green\s*cards?|visa\s*bulletin|visas?|h-?1b|h-?2[ab]|l-?1|o-?1|j-?1|e-?2|eb-?[1-5]|i-?\d{3}[a-z]?|n-?400|permanent\s*residen\w*|adjustment\s*of\s*status|immigra\w*|nonimmigrant|naturaliz\w*|citizenship|temporary\s*protected|asylum|asylee|refugees?|public\s*charge|deport\w*|removal\s+(proceedings|orders?|flights?)|immigration\s+judges?|eoir|consulates?|consular|embass(y|ies)|diversity\s*visa|dv\s*lottery|humanitarian\s*parole|parole\s+(in\s+place|programs?|process)|daca|dreamers?|sevis|sevp|student\s*visas?|employment\s*authorization|work\s*permits?|travel\s*ban|border\s*patrol)\b/i;
-
-/** Acronyms that are ordinary words in lowercase ("ice", "opt"), so matched case-sensitively. */
-// DHS and CBP are left out on purpose: they appear in plenty of trade and customs notices.
-const ALLOW_ACRONYM = /\b(ICE|TPS|OPT|EAD|CHNV)\b/;
-
-const BLOCK =
-  /\b(credit\s*cards?|debit\s*cards?|schengen|uk\s*visa|canadian\s*(visa|citizenship)|australian\s*visa|tourist\s*packing|visa\s*gift\s*cards?|mastercard|visa\s*inc\.?|visa\s*(payments?|signature|network)|nyse:\s*v|stock\s*price)\b/i;
+// Generic text helpers and the quality rules every source shares. Niche-specific rules
+// (which topics count, which words to exclude) are data on each niche and assignment.
 
 /**
  * Evergreen pages that search engines resurface but are not news:
@@ -36,47 +26,14 @@ export function isEvergreen(title: string, url = ""): boolean {
   return false;
 }
 
-export function isOnTopic(text: string): boolean {
-  if (BLOCK.test(text)) return false;
-  // The page is English-only; Google News occasionally returns other scripts.
-  if (/[\u0400-\u04ff\u0600-\u06ff\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(text)) return false;
-  return ALLOW.test(text) || ALLOW_ACRONYM.test(text);
+/** The feed is English-only, and Google News occasionally returns other scripts. */
+export function isOtherScript(text: string): boolean {
+  return /[\u0400-\u04ff\u0600-\u06ff\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(text);
 }
 
-/**
- * @param trusted  Source is itself an immigration agency feed, so topic matching is skipped
- *                 (evergreen and block rules still apply).
- */
-export function isRelevant(title: string, summary = "", url = "", trusted = false): boolean {
-  if (isEvergreen(title, url)) return false;
-  const text = `${title} ${summary}`;
-  if (BLOCK.test(text)) return false;
-  return trusted || isOnTopic(text);
-}
-
-const ENFORCEMENT_TITLE =
-  /\b(arrest(ed|s)?|charged?|charges|indict(s|ed|ment)?|sentenced|convicted|admits|conspir\w*|pleads?\s+guilty|removes\s+alien|deport(ed|ation|ations|s)?|detain(ed|s)?|denaturaliz\w*|strip\s+citizenship|enforcement\s+actions?|ICE\s+(raids?|agents?|arrests?))\b/i;
-
-export function tagItem(title: string, summary = ""): UpdateTag[] {
-  const raw = `${title} ${summary}`;
-  const text = raw.toLowerCase();
-  const tags = new Set<UpdateTag>();
-
-  if (/visa bulletin|priority dates?|final action dates?|dates for filing/.test(text)) tags.add("visa-bulletin");
-  if (/h-?1b/.test(text)) tags.add("h1b");
-  if (/green\s*-?cards?|permanent\s*residen|i-?485|adjustment of status|eb-?[1-5]\b/.test(text)) tags.add("green-card");
-  if (/\b(policy|guidance|memo|rule|rulemaking|federal register|interim final|proposed)\b/.test(text)) tags.add("uscis-policy");
-  if (/\bform [a-z]-\d|revised form|new edition/.test(text)) tags.add("forms");
-  if (/\bfees?\b/.test(text)) tags.add("fees");
-  if (/\btps\b|temporary protected/.test(text)) tags.add("tps");
-  if (/asylum|asylee|refugee/.test(text)) tags.add("asylum");
-  if (/\bf-?1\b|sevis|sevp|student|\bj-?1\b/.test(text) || /\bOPT\b/.test(raw)) tags.add("students");
-  if (/travel ban|consular|consulate|embass|visa interview|entry-exit|\bcbp\b|travel/.test(text)) tags.add("travel");
-  // Title only: summaries of ordinary rules often mention fraud or removal in passing.
-  if (ENFORCEMENT_TITLE.test(title)) tags.add("enforcement");
-  if (tags.size === 0) tags.add("general");
-
-  return [...tags];
+/** Items that are never news, whatever the niche. */
+export function isLowQuality(title: string, url = ""): boolean {
+  return isEvergreen(title, url) || isOtherScript(title);
 }
 
 const ENTITIES: Record<string, string> = {

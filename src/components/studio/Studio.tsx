@@ -6,16 +6,19 @@ import {
   type ChangeEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
+import { contentFingerprint } from "@/lib/studio/design";
 import {
   applyAiDraft,
   buildCaption,
   contrastRatio,
   createDraft,
+  createOriginalDraft,
   DISCLAIMER,
   extractStat,
   formatSourceDate,
@@ -24,7 +27,6 @@ import {
   PALETTES,
   TEMPLATES,
 } from "@/lib/studio/draft";
-import { clearDesign, loadBrand, loadDesign, saveBrand, saveDesign } from "@/lib/studio/storage";
 import type {
   AiDraft,
   AiDraftErrorCode,
@@ -40,6 +42,29 @@ import type { UpdateItem } from "@/lib/types";
 import { Canvas, type CanvasInteraction } from "./Canvas";
 
 type QueueTab = "official" | "news" | "enforcement";
+type SaveState = "idle" | "unsaved" | "saving" | "saved" | "error";
+
+export interface StudioDraft {
+  id: string;
+  design: Design;
+  verifiedHash: string | null;
+}
+
+export type StudioStart =
+  | { kind: "update"; item: UpdateItem; draft: StudioDraft | null }
+  | { kind: "draft"; item: UpdateItem | null; draft: StudioDraft }
+  | { kind: "original" }
+  | { kind: "empty" };
+
+interface StudioProps {
+  items: UpdateItem[];
+  /** update id -> latest draft id, so opening an update resumes its draft. */
+  draftsByUpdate: Record<string, string>;
+  initialBrand: Brand;
+  start: StudioStart;
+  aiEnabled: boolean;
+  workspaceName: string;
+}
 
 const TABS: { id: QueueTab; label: string }[] = [
   { id: "official", label: "Official" },
@@ -51,6 +76,7 @@ const QUEUE_LIMIT = 30;
 const THUMB_WIDTH = 92;
 const DRAG_THRESHOLD = 4;
 const MAX_LOGO_BYTES = 500_000;
+const SAVE_DELAY_MS = 700;
 
 const ELEMENT_LABELS: Record<ElementId, string> = {
   badge: "Label",
@@ -61,6 +87,12 @@ const ELEMENT_LABELS: Record<ElementId, string> = {
   source: "Source",
   disclaimer: "Disclaimer",
 };
+
+const SOURCE_KIND_LABEL = {
+  retrieved: "Retrieved from the linked publication",
+  pasted: "Text you pasted",
+  notes: "Your notes",
+} as const;
 
 function tabOf(item: UpdateItem): QueueTab {
   if (item.sourceTier === "news") return "news";
@@ -76,7 +108,7 @@ function ScaledCanvas({
   interaction,
 }: {
   design: Design;
-  item: UpdateItem;
+  item: UpdateItem | null;
   brand: Brand;
   width: number;
   stageRef?: React.Ref<HTMLDivElement>;
@@ -93,28 +125,35 @@ function ScaledCanvas({
   );
 }
 
-export default function Studio({
-  items,
-  initialItemId,
-}: {
-  items: UpdateItem[];
-  initialItemId?: string;
-}) {
-  const [brand, setBrand] = useState<Brand>(loadBrand);
-  const initialItem = useMemo(
-    () => items.find((i) => i.id === initialItemId) ?? items.find((i) => tabOf(i) === "official") ?? items[0],
-    [items, initialItemId],
+async function readJson<T>(res: Response): Promise<T | null> {
+  return (await res.json().catch(() => null)) as T | null;
+}
+
+export default function Studio({ items, draftsByUpdate, initialBrand, start, aiEnabled, workspaceName }: StudioProps) {
+  const [brand, setBrand] = useState<Brand>(initialBrand);
+  const [item, setItem] = useState<UpdateItem | null>(start.kind === "update" || start.kind === "draft" ? start.item : null);
+  const [design, setDesign] = useState<Design | null>(() => {
+    if (start.kind === "draft") return start.draft.design;
+    if (start.kind === "update") return start.draft?.design ?? createDraft(start.item, initialBrand);
+    if (start.kind === "original") return createOriginalDraft(initialBrand);
+    return null;
+  });
+  const [draftId, setDraftId] = useState<string | null>(
+    start.kind === "draft" ? start.draft.id : start.kind === "update" ? (start.draft?.id ?? null) : null,
   );
-  const [tab, setTab] = useState<QueueTab>(initialItem ? tabOf(initialItem) : "official");
-  const [itemId, setItemId] = useState(initialItem?.id);
-  const [design, setDesign] = useState<Design | null>(() =>
-    initialItem ? (loadDesign(initialItem.id) ?? createDraft(initialItem, brand)) : null,
+  const [verifiedHash, setVerifiedHash] = useState<string | null>(
+    start.kind === "draft" ? start.draft.verifiedHash : start.kind === "update" ? (start.draft?.verifiedHash ?? null) : null,
   );
+  const [knownDrafts, setKnownDrafts] = useState(draftsByUpdate);
+  const [tab, setTab] = useState<QueueTab>(item ? tabOf(item) : "official");
+  const [saveState, setSaveState] = useState<SaveState>(draftId ? "saved" : "idle");
   const [selected, setSelected] = useState<ElementId | null>(null);
   const [editing, setEditing] = useState<ElementId | null>(null);
-  const [checked, setChecked] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [verifying, setVerifying] = useState(false);
+  // Shows the box as clicked while the server records it, instead of lagging behind the click.
+  const [pendingCheck, setPendingCheck] = useState(false);
   const [overflowing, setOverflowing] = useState(false);
   const [stageWidth, setStageWidth] = useState(560);
   const [drafting, setDrafting] = useState(false);
@@ -124,8 +163,14 @@ export default function Studio({
   const [thinDraft, setThinDraft] = useState<AiDraft | null>(null);
   const [beforeAi, setBeforeAi] = useState<Design | null>(null);
 
-  const item = items.find((i) => i.id === itemId);
-  const currentItemRef = useRef(itemId);
+  // Refs used by the save queue, which runs outside React's render cycle.
+  const designRef = useRef(design);
+  const draftIdRef = useRef(draftId);
+  const subjectRef = useRef(item?.id ?? (design?.origin === "original" ? "original" : ""));
+  const subjectCount = useRef(0);
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saving = useRef<Promise<void> | null>(null);
+  const resave = useRef(false);
   const stageRef = useRef<HTMLDivElement>(null);
   const workspaceRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{
@@ -138,27 +183,28 @@ export default function Studio({
     wasSelected: boolean;
   } | null>(null);
 
-  const queue = useMemo(
-    () => items.filter((i) => tabOf(i) === tab).slice(0, QUEUE_LIMIT),
-    [items, tab],
-  );
+  useEffect(() => {
+    designRef.current = design;
+  }, [design]);
+  useEffect(() => {
+    draftIdRef.current = draftId;
+  }, [draftId]);
+
+  const queue = useMemo(() => items.filter((i) => tabOf(i) === tab).slice(0, QUEUE_LIMIT), [items, tab]);
 
   // Fit the canvas to the space available, whatever the screen size.
+  const hasDesign = design !== null;
   useEffect(() => {
     const node = workspaceRef.current;
     if (!node) return;
     const observer = new ResizeObserver(([entry]) => setStageWidth(entry.contentRect.width));
     observer.observe(node);
     return () => observer.disconnect();
-  }, []);
+  }, [hasDesign]);
 
   const format = design ? FORMATS[design.format] : FORMATS.square;
   const viewWidth = Math.max(240, Math.min(stageWidth, 640, (620 * format.width) / format.height + 120));
   const viewScale = viewWidth / format.width;
-
-  useEffect(() => {
-    if (design) saveDesign(design);
-  }, [design]);
 
   // Warn when text no longer fits between the header and the source line.
   useEffect(() => {
@@ -169,10 +215,99 @@ export default function Studio({
     return () => cancelAnimationFrame(frame);
   }, [design, brand]);
 
+  const fingerprint = design ? contentFingerprint(design) : "";
+  // Unlocked only when the saved confirmation matches what's on screen now.
+  const verified = Boolean(verifiedHash) && verifiedHash === fingerprint;
+
+  const setUrl = useCallback((query: string) => {
+    window.history.replaceState(null, "", `/studio${query}`);
+  }, []);
+
+  // Saving --------------------------------------------------------------------
+
+  const saveOnce = useCallback(
+    async (subject: string): Promise<void> => {
+      const current = designRef.current;
+      if (!current) return;
+      setSaveState("saving");
+      try {
+        const id = draftIdRef.current;
+        const res = await fetch(id ? `/api/drafts/${id}` : "/api/drafts", {
+          method: id ? "PATCH" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ design: current }),
+        });
+        const data = await readJson<{ draft?: { id: string }; error?: string }>(res);
+        if (!res.ok || !data?.draft) throw new Error(data?.error ?? `Couldn't save (HTTP ${res.status}).`);
+        if (subjectRef.current !== subject) return; // They opened something else meanwhile.
+        if (!id) {
+          const newId = data.draft.id;
+          draftIdRef.current = newId;
+          setDraftId(newId);
+          setUrl(`?draft=${newId}`);
+          if (current.origin === "update") setKnownDrafts((k) => ({ ...k, [current.itemId]: newId }));
+        }
+        setSaveState("saved");
+      } catch (error) {
+        if (subjectRef.current === subject) {
+          setSaveState("error");
+          setNotice(error instanceof Error ? error.message : "Couldn't save the draft.");
+        }
+      }
+    },
+    [setUrl],
+  );
+
+  /**
+   * Saves the current design. A draft is created on the first save, which happens only once
+   * the editor changes something, so opening an update doesn't create a draft by itself.
+   * Edits made while a save is in flight are saved right after it.
+   */
+  const flush = useCallback(async (): Promise<void> => {
+    if (saveTimer.current) {
+      clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+    }
+    if (saving.current) {
+      resave.current = true;
+      return saving.current;
+    }
+    const subject = subjectRef.current;
+    const run = (async () => {
+      do {
+        resave.current = false;
+        await saveOnce(subject);
+      } while (resave.current && subjectRef.current === subject);
+    })();
+    saving.current = run;
+    try {
+      await run;
+    } finally {
+      saving.current = null;
+    }
+  }, [saveOnce]);
+
+  const scheduleSave = useCallback(() => {
+    setSaveState("unsaved");
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => void flush(), SAVE_DELAY_MS);
+  }, [flush]);
+
+  // Save on the way out, so the last edit isn't lost.
+  useEffect(() => {
+    const onHide = () => {
+      if (saveTimer.current) void flush();
+    };
+    window.addEventListener("pagehide", onHide);
+    return () => window.removeEventListener("pagehide", onHide);
+  }, [flush]);
+
   function update(patch: Partial<Design>) {
-    setChecked(false);
     setDesign((d) => (d ? { ...d, ...patch } : d));
+    scheduleSave();
   }
+
+  // Opening things ------------------------------------------------------------
 
   function clearAiState() {
     setDrafting(false);
@@ -183,9 +318,49 @@ export default function Studio({
     setBeforeAi(null);
   }
 
+  async function switchTo(next: { item: UpdateItem | null; design: Design; draftId: string | null; verifiedHash: string | null }) {
+    if (saveTimer.current || saving.current) await flush();
+    subjectCount.current += 1;
+    subjectRef.current = next.item?.id ?? `original-${subjectCount.current}`;
+    designRef.current = next.design;
+    draftIdRef.current = next.draftId;
+    clearAiState();
+    setItem(next.item);
+    setDesign(next.design);
+    setDraftId(next.draftId);
+    setVerifiedHash(next.verifiedHash);
+    setSaveState(next.draftId ? "saved" : "idle");
+    setSelected(null);
+    setEditing(null);
+    setNotice(null);
+  }
+
+  async function openItem(next: UpdateItem) {
+    const existing = knownDrafts[next.id];
+    if (existing) {
+      const res = await fetch(`/api/drafts/${existing}`);
+      const data = await readJson<{ draft?: StudioDraft }>(res);
+      if (res.ok && data?.draft) {
+        await switchTo({ item: next, design: data.draft.design, draftId: data.draft.id, verifiedHash: data.draft.verifiedHash });
+        setUrl(`?draft=${data.draft.id}`);
+        return;
+      }
+    }
+    await switchTo({ item: next, design: createDraft(next, brand), draftId: null, verifiedHash: null });
+    setUrl(`?update=${next.id}`);
+  }
+
+  async function newOriginal() {
+    await switchTo({ item: null, design: createOriginalDraft(brand), draftId: null, verifiedHash: null });
+    setUrl("?new=1");
+  }
+
+  // AI ------------------------------------------------------------------------
+
   async function draftWithAi(text?: string) {
-    if (!item || !design) return;
-    const requestedId = item.id;
+    if (!design) return;
+    const subject = subjectRef.current;
+    const isOriginal = design.origin === "original";
     setDrafting(true);
     setAiError(null);
     setThinDraft(null);
@@ -193,13 +368,19 @@ export default function Studio({
       const res = await fetch("/api/studio/draft", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ itemId: requestedId, pastedText: text }),
+        body: JSON.stringify(
+          isOriginal
+            ? {
+                mode: "original",
+                notes: design.notes || undefined,
+                pastedText: design.referenceText || undefined,
+                referenceUrl: design.references[0]?.url,
+              }
+            : { mode: "update", itemId: design.itemId, pastedText: text },
+        ),
       });
-      const data = (await res.json().catch(() => null)) as
-        | { ok: true; draft: AiDraft }
-        | { ok: false; code: AiDraftErrorCode; error: string }
-        | null;
-      if (currentItemRef.current !== requestedId) return; // They moved on to another item.
+      const data = await readJson<{ ok: true; draft: AiDraft } | { ok: false; code: AiDraftErrorCode; error: string }>(res);
+      if (subjectRef.current !== subject) return; // They moved on to another item.
       if (!data) throw new Error(`The AI draft failed (HTTP ${res.status}).`);
       if (!data.ok) {
         if (data.code === "needs_text") setNeedsPaste(true);
@@ -208,19 +389,17 @@ export default function Studio({
       }
       if (!data.draft.sufficient) {
         setThinDraft(data.draft);
-        setNeedsPaste(true);
+        if (!isOriginal) setNeedsPaste(true);
         return;
       }
       setBeforeAi(design);
       setNeedsPaste(false);
-      setChecked(false);
-      setDesign((d) => (d && d.itemId === requestedId ? applyAiDraft(d, data.draft) : d));
+      setDesign((d) => (d ? applyAiDraft(d, data.draft) : d));
+      scheduleSave();
     } catch (error) {
-      if (currentItemRef.current === requestedId) {
-        setAiError(error instanceof Error ? error.message : "The AI draft failed.");
-      }
+      if (subjectRef.current === subject) setAiError(error instanceof Error ? error.message : "The AI draft failed.");
     } finally {
-      if (currentItemRef.current === requestedId) setDrafting(false);
+      if (subjectRef.current === subject) setDrafting(false);
     }
   }
 
@@ -228,25 +407,14 @@ export default function Studio({
     if (!beforeAi) return;
     setDesign(beforeAi);
     setBeforeAi(null);
-    setChecked(false);
+    scheduleSave();
   }
 
-  function openItem(next: UpdateItem) {
-    currentItemRef.current = next.id;
-    clearAiState();
-    setItemId(next.id);
-    setDesign(loadDesign(next.id) ?? createDraft(next, brand));
-    setSelected(null);
-    setEditing(null);
-    setChecked(false);
-    setNotice(null);
-  }
+  // Editing -------------------------------------------------------------------
 
   function setText(id: ElementId, text: string) {
     if (id === "handle") {
-      const nextBrand = { ...brand, handle: text.trim() };
-      setBrand(nextBrand);
-      saveBrand(nextBrand);
+      updateBrand({ handle: text.trim() });
     } else if (id === "disclaimer") {
       // The disclaimer can be reworded, but not removed.
       update({ disclaimer: text.trim() || DISCLAIMER });
@@ -341,12 +509,12 @@ export default function Studio({
   }
 
   function changeTemplate(template: TemplateId) {
-    if (!design || !item) return;
+    if (!design) return;
     const wasDefaultBadge = design.badge === TEMPLATES[design.template].badge;
     update({
       template,
       badge: wasDefaultBadge ? TEMPLATES[template].badge : design.badge,
-      stat: design.stat || extractStat(template, item),
+      stat: design.stat || (item ? extractStat(template, item) : ""),
     });
   }
 
@@ -354,17 +522,36 @@ export default function Studio({
     update({ palette });
   }
 
-  function saveAsBrand() {
+  function setReference(index: number, patch: { url?: string; label?: string }) {
     if (!design) return;
-    const next = { ...brand, palette: design.palette, font: design.font };
-    setBrand(next);
-    setNotice(saveBrand(next) ? "Saved as your brand. New drafts will use it." : "Couldn't save in this browser.");
+    const refs = [...design.references];
+    while (refs.length <= index) refs.push({ url: "", label: "" });
+    refs[index] = { ...refs[index], ...patch };
+    update({ references: refs.filter((r, i) => r.url || r.label || i === index) });
   }
+
+  // Brand -----------------------------------------------------------------------
+
+  const brandTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   function updateBrand(patch: Partial<Brand>) {
     const next = { ...brand, ...patch };
     setBrand(next);
-    if (!saveBrand(next)) setNotice("Couldn't save your brand in this browser.");
+    if (brandTimer.current) clearTimeout(brandTimer.current);
+    brandTimer.current = setTimeout(async () => {
+      const res = await fetch("/api/workspace/brand", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ brand: next }),
+      });
+      if (!res.ok) setNotice("Couldn't save your brand.");
+    }, SAVE_DELAY_MS);
+  }
+
+  function saveAsBrand() {
+    if (!design) return;
+    updateBrand({ palette: design.palette, font: design.font });
+    setNotice("Saved as your workspace brand. New drafts will use it.");
   }
 
   function onLogo(event: ChangeEvent<HTMLInputElement>) {
@@ -380,17 +567,42 @@ export default function Studio({
   }
 
   function resetDraft() {
-    if (!item) return;
-    clearDesign(item.id);
-    setDesign(createDraft(item, brand));
+    setDesign(item ? createDraft(item, brand) : createOriginalDraft(brand));
     setSelected(null);
-    setChecked(false);
     clearAiState();
+    if (draftIdRef.current) scheduleSave();
+  }
+
+  // Verification and export -----------------------------------------------------
+
+  async function setVerified(checked: boolean) {
+    if (!design) return;
+    setPendingCheck(checked);
+    setVerifying(true);
+    setNotice(null);
+    try {
+      // Saving first means the confirmation always refers to stored content.
+      await flush();
+      const id = draftIdRef.current;
+      if (!id) throw new Error("Couldn't save the draft, so it can't be confirmed yet.");
+      const res = await fetch(`/api/drafts/${id}/verify`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ verified: checked, fingerprint: contentFingerprint(designRef.current!) }),
+      });
+      const data = await readJson<{ verifiedHash?: string | null; error?: string }>(res);
+      if (!res.ok) throw new Error(data?.error ?? "Couldn't record the check.");
+      setVerifiedHash(data?.verifiedHash ?? null);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Couldn't record the check.");
+    } finally {
+      setVerifying(false);
+    }
   }
 
   async function exportPng() {
     const node = stageRef.current;
-    if (!node || !design || !item) return;
+    if (!node || !design || !verified) return;
     setExporting(true);
     setSelected(null);
     setEditing(null);
@@ -405,7 +617,7 @@ export default function Studio({
         filter: (el) => !(el instanceof HTMLElement && el.dataset.exportIgnore === "true"),
       });
       const link = document.createElement("a");
-      link.download = `usvisa-${design.template}-${design.format}-${item.id}.png`;
+      link.download = `post-${design.template}-${design.format}-${draftIdRef.current?.slice(0, 8) ?? "draft"}.png`;
       link.href = dataUrl;
       link.click();
       setNotice("PNG downloaded.");
@@ -417,7 +629,7 @@ export default function Studio({
   }
 
   async function copyCaption() {
-    if (!design || !item) return;
+    if (!design || !verified) return;
     try {
       await navigator.clipboard.writeText(buildCaption(design, item));
       setNotice("Caption copied.");
@@ -434,21 +646,44 @@ export default function Studio({
     { id: "disclaimer", rows: 2 },
   ];
 
+  const saveLabel: Record<SaveState, string> = {
+    idle: "Not saved yet. Your first change saves a draft.",
+    unsaved: "Unsaved changes…",
+    saving: "Saving…",
+    saved: "Saved to drafts",
+    error: "Not saved",
+  };
+  const isOriginal = design?.origin === "original";
+  const aiSource = design?.ai?.source;
+
   return (
     <main className="studio">
       <header className="studio-bar">
         <div className="studio-title">
-          <Link href="/" className="studio-back">
-            ← USVisa Desk
+          <Link href="/updates" className="studio-back">
+            ← Updates
           </Link>
           <h1>Studio</h1>
+          <span className="studio-workspace">{workspaceName}</span>
         </div>
-        <p>Pick an update, adjust the draft, check it against the source, and download.</p>
+        <div className="studio-bar-actions">
+          {design ? (
+            <span className={`save-state save-${saveState}`} role="status">
+              {saveLabel[saveState]}
+            </span>
+          ) : null}
+          <Link href="/drafts" className="studio-back">
+            Drafts
+          </Link>
+          <button type="button" className="ai-button" onClick={() => void newOriginal()}>
+            Create post
+          </button>
+        </div>
       </header>
 
       <div className="studio-grid">
-        <aside className="studio-queue" aria-label="Draft queue">
-          <div className="queue-tabs" role="group" aria-label="Filter drafts">
+        <aside className="studio-queue" aria-label="Updates to post about">
+          <div className="queue-tabs" role="group" aria-label="Filter updates">
             {TABS.map((t) => (
               <button
                 key={t.id}
@@ -467,22 +702,18 @@ export default function Studio({
               <li key={q.id}>
                 <button
                   type="button"
-                  className={`queue-card${q.id === itemId ? " active" : ""}`}
-                  aria-current={q.id === itemId}
-                  onClick={() => openItem(q)}
+                  className={`queue-card${q.id === item?.id ? " active" : ""}`}
+                  aria-current={q.id === item?.id}
+                  onClick={() => void openItem(q)}
                 >
                   <span className="queue-thumb" aria-hidden>
-                    <ScaledCanvas
-                      design={{ ...createDraft(q, brand), format: "square" }}
-                      item={q}
-                      brand={brand}
-                      width={THUMB_WIDTH}
-                    />
+                    <ScaledCanvas design={{ ...createDraft(q, brand), format: "square" }} item={q} brand={brand} width={THUMB_WIDTH} />
                   </span>
                   <span className="queue-text">
                     <strong>{q.title}</strong>
                     <small>
                       {q.sourceName.split(" · ")[0]} · {formatSourceDate(q.publishedAt)}
+                      {knownDrafts[q.id] ? " · draft" : ""}
                     </small>
                   </span>
                 </button>
@@ -492,7 +723,7 @@ export default function Studio({
         </aside>
 
         <section className="studio-stage" aria-label="Design canvas">
-          {design && item ? (
+          {design ? (
             <>
               <div className="stage-tools" role="group" aria-label="Format">
                 {(Object.keys(FORMATS) as FormatId[]).map((f) => (
@@ -518,19 +749,10 @@ export default function Studio({
                   }}
                   onKeyDown={onStageKeyDown}
                 >
-                  <ScaledCanvas
-                    design={design}
-                    item={item}
-                    brand={brand}
-                    width={viewWidth}
-                    stageRef={stageRef}
-                    interaction={interaction}
-                  />
+                  <ScaledCanvas design={design} item={item} brand={brand} width={viewWidth} stageRef={stageRef} interaction={interaction} />
                 </div>
               </div>
-              <p className="stage-hint">
-                Drag to move. Click a selected element to edit its text. Arrow keys nudge it.
-              </p>
+              <p className="stage-hint">Drag to move. Click a selected element to edit its text. Arrow keys nudge it.</p>
               {contrastRatio(design.palette.background, design.palette.ink) < 4.5 ? (
                 <p className="stage-warning" role="alert">
                   The text color is hard to read on this background. Try a stronger contrast.
@@ -543,42 +765,103 @@ export default function Studio({
               ) : null}
             </>
           ) : (
-            <p className="queue-empty">Refresh the feeds to get your first drafts.</p>
+            <div className="queue-empty">
+              <p>Pick an update on the left, or start an original post.</p>
+              <button type="button" className="ai-button" onClick={() => void newOriginal()}>
+                Create post
+              </button>
+            </div>
           )}
         </section>
 
-        {design && item ? (
+        {design ? (
           <aside className="studio-panel" aria-label="Design settings">
-            <section>
-              <h2>Check the source</h2>
-              <a className="source-link" href={item.url} target="_blank" rel="noopener noreferrer">
-                {item.title} ↗
-              </a>
-              <p className="panel-note">
-                {item.sourceName} · {formatSourceDate(item.publishedAt)}
-              </p>
-            </section>
+            {isOriginal ? (
+              <section>
+                <h2>Your post</h2>
+                <label className="field">
+                  <span>Headline, rough notes, or full copy</span>
+                  <textarea
+                    aria-label="Headline, rough notes, or full copy"
+                    rows={5}
+                    value={design.notes}
+                    placeholder="We're hosting a free H-1B Q&A on June 12 at 6 pm…"
+                    onChange={(e) => update({ notes: e.target.value })}
+                  />
+                </label>
+                <label className="field">
+                  <span>Reference link (optional)</span>
+                  <input
+                    aria-label="Reference link (optional)"
+                    type="url"
+                    value={design.references[0]?.url ?? ""}
+                    placeholder="https://"
+                    onChange={(e) => setReference(0, { url: e.target.value.trim() })}
+                  />
+                </label>
+                {design.references[0]?.url ? (
+                  <label className="field">
+                    <span>Reference name shown on the graphic (optional)</span>
+                    <input
+                      type="text"
+                      value={design.references[0]?.label ?? ""}
+                      placeholder="uscis.gov"
+                      onChange={(e) => setReference(0, { label: e.target.value })}
+                    />
+                  </label>
+                ) : null}
+                <label className="field">
+                  <span>Reference text (optional, pasted)</span>
+                  <textarea
+                    aria-label="Reference text (optional, pasted)"
+                    rows={3}
+                    value={design.referenceText}
+                    onChange={(e) => update({ referenceText: e.target.value })}
+                  />
+                </label>
+                <p className="panel-note">Write the post yourself in Text below, or let AI organize these notes.</p>
+              </section>
+            ) : item ? (
+              <section>
+                <h2>Check the source</h2>
+                <a className="source-link" href={item.url} target="_blank" rel="noopener noreferrer">
+                  {item.title} ↗
+                </a>
+                <p className="panel-note">
+                  {item.sourceName} · {formatSourceDate(item.publishedAt)}
+                </p>
+                {item.summary ? <p className="panel-note">{item.summary}</p> : null}
+              </section>
+            ) : null}
 
             <section aria-live="polite">
               <h2>AI draft</h2>
-              <p className="panel-note">
-                Reads the source and writes a neutral summary for you to check.
-              </p>
-              <div className="button-row">
-                <button
-                  type="button"
-                  className="ai-button"
-                  disabled={drafting}
-                  onClick={() => draftWithAi()}
-                >
-                  {drafting ? "Drafting…" : design.ai ? "Redo AI draft" : "Draft with AI"}
-                </button>
-                {beforeAi ? (
-                  <button type="button" className="ghost" onClick={undoAiDraft}>
-                    Undo AI draft
-                  </button>
-                ) : null}
-              </div>
+              {aiEnabled ? (
+                <>
+                  <p className="panel-note">
+                    {isOriginal
+                      ? "Organizes your notes into a headline, details, and caption without adding facts."
+                      : "Reads the source and writes a neutral summary for you to check."}
+                  </p>
+                  <div className="button-row">
+                    <button
+                      type="button"
+                      className="ai-button"
+                      disabled={drafting || (isOriginal && !design.notes.trim() && !design.referenceText.trim())}
+                      onClick={() => void draftWithAi()}
+                    >
+                      {drafting ? "Drafting…" : isOriginal ? "Structure with AI" : design.ai ? "Redo AI draft" : "Draft with AI"}
+                    </button>
+                    {beforeAi ? (
+                      <button type="button" className="ghost" onClick={undoAiDraft}>
+                        Undo AI draft
+                      </button>
+                    ) : null}
+                  </div>
+                </>
+              ) : (
+                <p className="panel-note">AI drafting is off for this workspace. Everything else works without it.</p>
+              )}
 
               {aiError ? (
                 <p className="ai-flag" role="alert">
@@ -588,31 +871,25 @@ export default function Studio({
 
               {thinDraft ? (
                 <p className="ai-flag">
-                  The source doesn&apos;t say enough to draft from, so nothing was changed.
+                  {isOriginal ? "The notes" : "The source"} doesn&apos;t say enough to draft from, so nothing was changed.
                   {thinDraft.missingInfo ? ` Missing: ${thinDraft.missingInfo}` : ""}
                 </p>
               ) : null}
 
-              {needsPaste ? (
+              {needsPaste && !isOriginal ? (
                 <div className="ai-paste">
                   <label className="field">
                     <span>
-                      {thinDraft
-                        ? "Paste more of the source"
-                        : "We can't read this article automatically. Open it and paste the text here."}
+                      {thinDraft ? "Paste more of the source" : "We can't read this article automatically. Open it and paste the text here."}
                     </span>
-                    <textarea
-                      rows={6}
-                      value={pastedText}
-                      onChange={(e) => setPastedText(e.target.value)}
-                    />
+                    <textarea rows={6} value={pastedText} onChange={(e) => setPastedText(e.target.value)} />
                   </label>
                   <div className="button-row">
                     <button
                       type="button"
                       className="ai-button"
                       disabled={drafting || !pastedText.trim()}
-                      onClick={() => draftWithAi(pastedText)}
+                      onClick={() => void draftWithAi(pastedText)}
                     >
                       Draft from pasted text
                     </button>
@@ -624,8 +901,8 @@ export default function Studio({
                 <div className="ai-checks">
                   {design.ai.unverifiedFigures.length ? (
                     <p className="ai-flag" role="alert">
-                      <strong>Not found in the source:</strong> {design.ai.unverifiedFigures.join(", ")}.
-                      Confirm or remove these before posting.
+                      <strong>Not found in the source:</strong> {design.ai.unverifiedFigures.join(", ")}. Confirm or remove these
+                      before posting.
                     </p>
                   ) : (
                     <p className="ai-ok">Every figure and date was found in the source text.</p>
@@ -637,14 +914,22 @@ export default function Studio({
                     </blockquote>
                   ) : null}
                   {design.ai.truncated ? (
-                    <p className="ai-flag">
-                      This document is very long, so the draft only covers its first part.
-                    </p>
+                    <p className="ai-flag">This document is very long, so the draft only covers its first part.</p>
                   ) : null}
                   {design.ai.missingInfo ? (
                     <p className="panel-note">
                       <strong>Not stated in the source:</strong> {design.ai.missingInfo}
                     </p>
+                  ) : null}
+                  {aiSource ? (
+                    <details className="ai-material">
+                      <summary>
+                        Material used: <span className={`material-kind material-${aiSource.kind}`}>{SOURCE_KIND_LABEL[aiSource.kind]}</span>
+                        {aiSource.url ? ` (${new URL(aiSource.url).hostname.replace(/^www\./, "")})` : ""} ·{" "}
+                        {aiSource.text.length.toLocaleString("en-US")} characters
+                      </summary>
+                      <pre>{aiSource.text}</pre>
+                    </details>
                   ) : null}
                 </div>
               ) : null}
@@ -673,6 +958,8 @@ export default function Studio({
                 <label key={id} className="field">
                   <span>{ELEMENT_LABELS[id]}</span>
                   <textarea
+                    // A control inside its label would otherwise include its own text in its name.
+                    aria-label={ELEMENT_LABELS[id]}
                     rows={rows}
                     value={design[id]}
                     placeholder={id === "stat" ? TEMPLATES[design.template].statHint : undefined}
@@ -681,16 +968,16 @@ export default function Studio({
                   />
                 </label>
               ))}
-              {design.caption !== undefined ? (
-                <label className="field">
-                  <span>Caption</span>
-                  <textarea
-                    rows={4}
-                    value={design.caption}
-                    onChange={(e) => update({ caption: e.target.value })}
-                  />
-                </label>
-              ) : null}
+              <label className="field">
+                <span>Caption</span>
+                <textarea
+                  aria-label="Caption"
+                  rows={4}
+                  value={design.caption ?? ""}
+                  placeholder="Leave empty to use the headline and details"
+                  onChange={(e) => update({ caption: e.target.value || undefined })}
+                />
+              </label>
               {selected && selected !== "source" ? (
                 <label className="field">
                   <span>{ELEMENT_LABELS[selected]} size</span>
@@ -700,9 +987,7 @@ export default function Studio({
                     max={1.6}
                     step={0.05}
                     value={design.scale[selected] ?? 1}
-                    onChange={(e) =>
-                      update({ scale: { ...design.scale, [selected]: Number(e.target.value) } })
-                    }
+                    onChange={(e) => update({ scale: { ...design.scale, [selected]: Number(e.target.value) } })}
                   />
                 </label>
               ) : null}
@@ -739,10 +1024,7 @@ export default function Studio({
               </div>
               <label className="field">
                 <span>Font</span>
-                <select
-                  value={design.font}
-                  onChange={(e) => update({ font: e.target.value as FontId })}
-                >
+                <select value={design.font} onChange={(e) => update({ font: e.target.value as FontId })}>
                   <option value="editorial">Editorial serif</option>
                   <option value="modern">Modern sans</option>
                   <option value="classic">Classic</option>
@@ -751,7 +1033,7 @@ export default function Studio({
             </section>
 
             <section>
-              <h2>Your brand</h2>
+              <h2>Workspace brand</h2>
               <label className="field">
                 <span>Handle or firm name</span>
                 <input
@@ -762,7 +1044,7 @@ export default function Studio({
                 />
               </label>
               <label className="field">
-                <span>Logo (PNG or SVG, up to 500 KB)</span>
+                <span>Logo (PNG, JPEG, or SVG, up to 500 KB)</span>
                 <input type="file" accept="image/png,image/svg+xml,image/jpeg" onChange={onLogo} />
               </label>
               <div className="button-row">
@@ -778,25 +1060,28 @@ export default function Studio({
             </section>
 
             <section className="panel-export">
-              <h2>Download</h2>
+              <h2>Download and share</h2>
               <label className="approve">
                 <input
                   type="checkbox"
-                  checked={checked}
-                  onChange={(e) => setChecked(e.target.checked)}
+                  checked={verifying ? pendingCheck : verified}
+                  disabled={verifying}
+                  onChange={(e) => void setVerified(e.target.checked)}
                 />
-                <span>I checked this graphic against the source.</span>
+                <span>
+                  {isOriginal
+                    ? "I checked this post, and its references if any, for accuracy."
+                    : "I checked this graphic and caption against the source."}
+                </span>
               </label>
-              <button
-                type="button"
-                className="primary"
-                disabled={!checked || exporting || overflowing}
-                onClick={exportPng}
-              >
+              {!verified && verifiedHash ? (
+                <p className="panel-note">The content or source changed since it was checked. Check it again to unlock.</p>
+              ) : null}
+              <button type="button" className="primary" disabled={!verified || exporting || overflowing} onClick={() => void exportPng()}>
                 {exporting ? "Preparing…" : `Download ${format.width}×${format.height} PNG`}
               </button>
               <div className="button-row">
-                <button type="button" className="ghost" onClick={copyCaption}>
+                <button type="button" className="ghost" disabled={!verified} onClick={() => void copyCaption()}>
                   Copy caption
                 </button>
                 <button type="button" className="ghost" onClick={resetDraft}>

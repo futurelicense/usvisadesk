@@ -1,7 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
-import type { UpdateItem } from "../types";
 import { findUnverifiedFigures, quoteAppearsInSource } from "./grounding";
 import type { SourceText } from "./source";
 import type { AiDraft, AiDraftErrorCode } from "./types";
@@ -59,15 +58,29 @@ export function isAiConfigured(): boolean {
 /** The small part of the SDK client this module uses, so tests can pass a stand-in. */
 type DraftClient = { beta: { messages: Pick<Anthropic["beta"]["messages"], "parse"> } };
 
+/** What the draft is about. For an original post, the publisher is the workspace itself. */
+export interface DraftSubject {
+  title: string;
+  publisher: string;
+  publishedAt: string;
+  summary: string;
+  /** An update from a publication, or the workspace's own announcement. */
+  kind: "update" | "original";
+}
+
 export async function generateAiDraft(
-  item: UpdateItem,
+  subject: DraftSubject,
   source: SourceText,
   client: DraftClient = new Anthropic(),
 ): Promise<AiDraft> {
-  const metadata = `Title: ${item.title}\nPublisher: ${item.sourceName}\nDate: ${item.publishedAt.slice(0, 10)}`;
+  const metadata = `Title: ${subject.title}\nPublisher: ${subject.publisher}\nDate: ${subject.publishedAt.slice(0, 10)}`;
   const note = source.truncated
     ? "\n\nThis source was cut off because it is very long, so it is incomplete. Note that in missingInfo."
     : "";
+  const task =
+    subject.kind === "original"
+      ? "These are the organization's own notes for an announcement. Organize them into the post without adding facts. Where the notes don't say who is affected, leave whoIsAffected empty."
+      : "Draft the post from this source.";
 
   let response;
   try {
@@ -83,7 +96,7 @@ export async function generateAiDraft(
         messages: [
           {
             role: "user",
-            content: `<metadata>\n${metadata}\n</metadata>\n\n<source>\n${source.text}\n</source>\n\nDraft the post from this source.${note}`,
+            content: `<metadata>\n${metadata}\n</metadata>\n\n<source>\n${source.text}\n</source>\n\n${task}${note}`,
           },
         ],
       },
@@ -120,7 +133,7 @@ export async function generateAiDraft(
   }
 
   const out = response.parsed_output;
-  const checkAgainst = `${metadata}\n${item.summary}\n${source.text}`;
+  const checkAgainst = `${metadata}\n${subject.summary}\n${source.text}`;
   return {
     sufficient: out.sufficient,
     headline: out.headline.trim(),

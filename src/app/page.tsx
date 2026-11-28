@@ -1,10 +1,9 @@
 import Link from "next/link";
-import { RefreshButton } from "@/components/RefreshButton";
 import { UpdateList } from "@/components/UpdateList";
-import { ingestAll } from "@/lib/ingest";
-import { PINNED_OFFICIAL } from "@/lib/sources";
-import { readStore } from "@/lib/store";
 import type { UpdateItem } from "@/lib/types";
+import { getCurrentUser } from "@/server/auth";
+import { sql } from "@/server/db";
+import { getNicheBySlug, nicheFeed, nicheSources } from "@/server/feed";
 
 export const dynamic = "force-dynamic";
 
@@ -38,17 +37,16 @@ function recentNews(items: UpdateItem[]): UpdateItem[] {
     .slice(0, 40);
 }
 
+/** The public immigration page, now read from the shared store. */
 export default async function Home() {
-  let store = await readStore();
-
-  if (!store.lastRefreshedAt || store.items.length === 0) {
-    try {
-      const result = await ingestAll();
-      store = result.store;
-    } catch {
-      // Keep empty store; user can refresh from the UI.
-    }
-  }
+  const niche = await getNicheBySlug("immigration");
+  const [sources, user] = await Promise.all([niche ? nicheSources(niche.id) : [], getCurrentUser()]);
+  const defaults = sources.filter((s) => s.isDefault);
+  const items = niche ? await nicheFeed(niche, { sourceIds: defaults.map((s) => s.id), limit: 300 }) : [];
+  const pinned = defaults.filter((s) => s.connector === "reference");
+  const [{ last }] = await sql<{ last: Date | null }[]>`
+    select max(last_success_at) as last from sources where status = 'active' and connector <> 'reference'`;
+  const store = { lastRefreshedAt: last ? last.toISOString() : null, items };
 
   const allOfficial = store.items.filter((i) => i.sourceTier === "official");
   const official = allOfficial.filter((i) => !i.tags.includes("enforcement")).slice(0, 25);
@@ -68,9 +66,13 @@ export default async function Home() {
           then the latest news.
         </p>
         <div className="hero-actions">
-          <RefreshButton />
-          <Link href="/studio" className="studio-link">
-            Open Studio →
+          {user ? null : (
+            <Link href="/signup" className="studio-link">
+              Create a free workspace →
+            </Link>
+          )}
+          <Link href={user ? "/updates" : "/login"} className="studio-link">
+            {user ? "Open your workspace →" : "Sign in →"}
           </Link>
           <p className="stamp">
             {formatStamp(store.lastRefreshedAt, newestArticleAt)}
@@ -87,10 +89,10 @@ export default async function Home() {
         </div>
 
         <div className="pinned">
-          {PINNED_OFFICIAL.map((pin) => (
+          {pinned.map((pin) => (
             <a key={pin.url} href={pin.url} target="_blank" rel="noopener noreferrer">
-              <span className="pinned-title">{pin.title}</span>
-              <span className="pinned-source">{pin.sourceName}</span>
+              <span className="pinned-title">{pin.name}</span>
+              <span className="pinned-source">{new URL(pin.url).hostname.replace(/^www\./, "")}</span>
             </a>
           ))}
         </div>

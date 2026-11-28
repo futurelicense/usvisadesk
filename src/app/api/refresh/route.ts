@@ -1,64 +1,26 @@
 import { NextResponse } from "next/server";
-import { ingestAll } from "@/lib/ingest";
-import { isSameOrigin } from "@/lib/request";
-import { readStore } from "@/lib/store";
+import { runDueSources } from "@/server/ingest/scheduler";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+export const maxDuration = 300;
 
-/** Minimum gap between ingests for non-cron callers, so the endpoint can't hammer the feeds. */
-const COOLDOWN_MS = 60_000;
-
-function hasCronSecret(request: Request): boolean {
+/**
+ * Kept for existing cron jobs. Refreshing is now scheduled per source, and admins refresh
+ * individual sources from the dashboard, so this endpoint requires the cron secret.
+ */
+async function handle(request: Request) {
   const secret = process.env.CRON_SECRET;
-  return Boolean(secret) && request.headers.get("authorization") === `Bearer ${secret}`;
-}
-
-async function runRefresh(force: boolean) {
-  if (!force) {
-    const { lastRefreshedAt, items } = await readStore();
-    const age = lastRefreshedAt ? Date.now() - new Date(lastRefreshedAt).getTime() : Infinity;
-    if (age < COOLDOWN_MS) {
-      return NextResponse.json({
-        ok: true,
-        skipped: true,
-        fetched: 0,
-        total: items.length,
-        lastRefreshedAt,
-        errors: [],
-      });
-    }
-  }
-
-  try {
-    const result = await ingestAll();
-    return NextResponse.json({
-      ok: true,
-      fetched: result.fetched,
-      total: result.store.items.length,
-      lastRefreshedAt: result.store.lastRefreshedAt,
-      sources: result.sources,
-      errors: result.errors,
-    });
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ ok: false, error: message }, { status: 500 });
-  }
-}
-
-export async function POST(request: Request) {
-  const authed = hasCronSecret(request);
-  // With no CRON_SECRET configured (local use), curl can POST without a header.
-  if (process.env.CRON_SECRET && !authed && !isSameOrigin(request)) {
+  if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`) {
     return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
   }
-  return runRefresh(authed);
+  const results = await runDueSources("schedule");
+  return NextResponse.json({
+    ok: true,
+    ran: results.filter((r) => r.status !== "skipped").length,
+    errors: results.filter((r) => r.status === "failed").map((r) => `${r.slug}: ${r.error}`),
+  });
 }
 
-/** Cron only (Vercel Cron sends GET with a bearer token). Crawlers and prefetchers get a 401. */
-export async function GET(request: Request) {
-  if (!hasCronSecret(request)) {
-    return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
-  }
-  return runRefresh(true);
-}
+export const GET = handle;
+export const POST = handle;
