@@ -66,6 +66,7 @@ export default async function StudioPage({
       start={start}
       aiEnabled={isAiConfigured() && process.env.AI_DRAFTING !== "off"}
       workspaceName={ctx.workspace.name}
+      industry={ctx.niche.settings}
     />
   );
 }

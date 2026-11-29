@@ -48,7 +48,7 @@ export default async function AdminSourcesPage() {
               <th scope="col">Last success</th>
               <th scope="col">Latest item</th>
               <th scope="col">New</th>
-              <th scope="col">Niches</th>
+              <th scope="col">Industries</th>
               <th scope="col">
                 <span className="visually-hidden">Actions</span>
               </th>

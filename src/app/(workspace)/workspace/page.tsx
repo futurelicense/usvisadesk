@@ -23,7 +23,7 @@ export default async function WorkspacePage() {
       <header className="page-head">
         <h1>Workspace</h1>
         <p className="muted">
-          Niche: {niche.name}. Sources are approved by platform admins; choose the ones you follow.
+          Industry: {niche.name}. Sources are approved by platform admins; choose the ones you follow.
         </p>
       </header>
       <WorkspaceForm name={workspace.name} brand={workspace.brand} sources={sources} />

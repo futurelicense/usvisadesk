@@ -10,6 +10,7 @@ import {
   parseTopics,
   previewSource,
   readFiltersForm,
+  readIndustrySettingsForm,
   readSourceForm,
   removeAssignment,
   saveAssignment,
@@ -138,6 +139,7 @@ export async function submitNicheForm(_prev: NicheFormState, form: FormData): Pr
     slug: String(form.get("slug") ?? ""),
     description: String(form.get("description") ?? ""),
     topics: parseTopics(String(form.get("topics") ?? "")),
+    settings: readIndustrySettingsForm(form),
   };
   try {
     if (id) {

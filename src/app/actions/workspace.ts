@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { paletteFor } from "@/lib/industry";
 import { normalizeBrand } from "@/lib/studio/design";
 import { PALETTES } from "@/lib/studio/draft";
 import type { Brand } from "@/lib/studio/types";
@@ -52,7 +53,7 @@ export async function completeOnboarding(_prev: FormState, form: FormData): Prom
   const name = String(form.get("workspaceName") ?? "").trim().slice(0, 120);
   const niche = await getNiche(String(form.get("nicheId") ?? ""));
   if (!name) return { error: "Name your workspace." };
-  if (!niche || niche.status !== "active") return { error: "Choose a niche." };
+  if (!niche || niche.status !== "active") return { error: "Choose an industry." };
 
   let logo: string | null | undefined;
   try {
@@ -65,7 +66,9 @@ export async function completeOnboarding(_prev: FormState, form: FormData): Prom
     nicheId: niche.id,
     // Each niche's checkboxes have their own name, so only the chosen niche's sources count.
     sourceIds: form.getAll(`sources:${niche.id}`).map(String),
-    brand: brandFromForm(form, normalizeBrand({ name }), logo),
+    // Setup lists the pinned links as checkboxes, so only the ticked ones are followed.
+    includeDefaultReferences: false,
+    brand: brandFromForm(form, normalizeBrand({ name, palette: paletteFor(niche.settings) }), logo),
   });
   const next = String(form.get("next") ?? "");
   redirect(next.startsWith("/") && !next.startsWith("//") && next !== "/onboarding" ? next : "/updates");

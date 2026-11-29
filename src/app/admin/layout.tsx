@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AppNav } from "@/components/AppNav";
 import { requireAdmin } from "@/server/auth";
 import "../platform.css";
 
@@ -13,11 +14,15 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           </Link>
           <span className="app-workspace">Platform admin</span>
         </div>
-        <nav className="app-nav" aria-label="Admin">
-          <Link href="/admin">Sources</Link>
-          <Link href="/admin/niches">Niches</Link>
-          <Link href="/updates">Back to workspace</Link>
-        </nav>
+        <AppNav
+          label="Admin"
+          context="Platform admin"
+          links={[
+            { href: "/admin", label: "Sources" },
+            { href: "/admin/niches", label: "Industries" },
+            { href: "/updates", label: "Back to workspace" },
+          ]}
+        />
       </header>
       <main className="page wide">{children}</main>
     </div>

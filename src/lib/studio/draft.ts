@@ -1,3 +1,4 @@
+import type { IndustrySettings } from "../industry";
 import type { UpdateItem } from "../types";
 import type { AiDraft, Brand, Design, ElementId, FormatId, Palette, TemplateId } from "./types";
 
@@ -22,6 +23,8 @@ export const PALETTES: { label: string; palette: Palette }[] = [
   { label: "Paper", palette: { background: "#f7f3ea", ink: "#14213d", accent: "#b4532a" } },
   { label: "Ledger", palette: { background: "#ffffff", ink: "#111827", accent: "#1d4ed8" } },
   { label: "Evergreen", palette: { background: "#12372a", ink: "#fbfada", accent: "#e9c46a" } },
+  { label: "Blush", palette: { background: "#f8e9e4", ink: "#2b1d1a", accent: "#b23a48" } },
+  { label: "Noir", palette: { background: "#111111", ink: "#f5f5f5", accent: "#e0b84f" } },
 ];
 
 export const DEFAULT_BRAND: Brand = {
@@ -77,10 +80,10 @@ export function cleanBody(summary: string): string {
   return `${(space > 0 ? cut.slice(0, space) : cut).replace(/[\s,;:(-]+$/, "")}…`;
 }
 
-function badgeFor(item: UpdateItem, template: TemplateId): string {
+function badgeFor(item: UpdateItem, template: TemplateId, industry?: IndustrySettings): string {
   if (item.tags.includes("enforcement")) return "Enforcement";
   if (item.tags.includes("pre-publication")) return "Filed for publication";
-  return TEMPLATES[template].badge;
+  return industry?.templateLabels[template]?.badge || TEMPLATES[template].badge;
 }
 
 function luminance(hex: string): number {
@@ -102,7 +105,12 @@ export function readableOn(hex: string): string {
   return contrastRatio(hex, "#0a1628") >= contrastRatio(hex, "#ffffff") ? "#0a1628" : "#ffffff";
 }
 
-export function createDraft(item: UpdateItem, brand: Brand, template = pickTemplate(item)): Design {
+export function createDraft(
+  item: UpdateItem,
+  brand: Brand,
+  industry?: IndustrySettings,
+  template = pickTemplate(item),
+): Design {
   return {
     itemId: item.id,
     origin: "update",
@@ -113,18 +121,18 @@ export function createDraft(item: UpdateItem, brand: Brand, template = pickTempl
     format: "square",
     palette: brand.palette,
     font: brand.font,
-    badge: badgeFor(item, template),
+    badge: badgeFor(item, template, industry),
     stat: extractStat(template, item),
     headline: item.title,
     body: cleanBody(item.summary),
-    disclaimer: DISCLAIMER,
+    disclaimer: industry ? industry.disclaimer : DISCLAIMER,
     scale: {},
     offsets: {},
   };
 }
 
 /** A blank post in the workspace's brand, for announcements that don't start from an update. */
-export function createOriginalDraft(brand: Brand): Design {
+export function createOriginalDraft(brand: Brand, industry?: IndustrySettings): Design {
   return {
     itemId: "",
     origin: "original",
@@ -135,11 +143,11 @@ export function createOriginalDraft(brand: Brand): Design {
     format: "square",
     palette: brand.palette,
     font: brand.font,
-    badge: "Announcement",
+    badge: industry?.originalBadge ?? "Announcement",
     stat: "",
     headline: "",
     body: "",
-    disclaimer: DISCLAIMER,
+    disclaimer: industry ? industry.disclaimer : DISCLAIMER,
     scale: {},
     offsets: {},
   };

@@ -140,7 +140,8 @@ export async function POST(request: Request) {
     source: { ...sourceInfo, text: source!.text, truncated: source!.truncated },
   });
 
-  const key = draftKey(`${subject.kind}|${subject.title}|${subject.publisher}`, source.text);
+  // The industry changes the prompt, so it's part of the saved-draft key.
+  const key = draftKey(`${ctx.niche.slug}|${subject.kind}|${subject.title}|${subject.publisher}`, source.text);
   const saved = await getSavedDraft(key);
   if (saved) return NextResponse.json({ ok: true, cached: true, draft: withSource(saved) });
 
@@ -159,7 +160,7 @@ export async function POST(request: Request) {
     calls.push(now);
     await sql`insert into ai_usage (workspace_id, user_id) values (${ctx.workspace.id}, ${ctx.user.id})`;
 
-    pending = generateAiDraft(subject, source)
+    pending = generateAiDraft(subject, source, undefined, ctx.niche.settings)
       .then(async (draft) => {
         await saveDraft(key, draft);
         return draft;

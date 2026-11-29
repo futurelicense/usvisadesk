@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { signOut } from "@/app/actions/auth";
+import { AppNav } from "@/components/AppNav";
 import { requireWorkspace } from "@/server/workspace";
 import "../platform.css";
 
@@ -16,19 +16,18 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
             {workspace.name} · {niche.name}
           </span>
         </div>
-        <nav className="app-nav" aria-label="Main">
-          <Link href="/updates">Updates</Link>
-          <Link href="/saved">Saved</Link>
-          <Link href="/drafts">Drafts</Link>
-          <Link href="/workspace">Workspace</Link>
-          {user.isPlatformAdmin ? <Link href="/admin">Admin</Link> : null}
-          <Link href="/studio?new=1" className="button-primary small">
-            Create post
-          </Link>
-          <form action={signOut}>
-            <button className="link-button">Sign out</button>
-          </form>
-        </nav>
+        <AppNav
+          label="Main"
+          context={`${workspace.name} · ${niche.name}`}
+          links={[
+            { href: "/updates", label: "Updates" },
+            { href: "/saved", label: "Saved" },
+            { href: "/drafts", label: "Drafts" },
+            { href: "/workspace", label: "Workspace" },
+            ...(user.isPlatformAdmin ? [{ href: "/admin", label: "Admin" }] : []),
+          ]}
+          primary={{ href: "/studio?new=1", label: "Create post" }}
+        />
       </header>
       <main className="page">{children}</main>
     </div>

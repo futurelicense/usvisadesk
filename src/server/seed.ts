@@ -19,8 +19,8 @@ interface LegacyItem {
 export async function seedCatalog() {
   for (const n of SEED_NICHES) {
     await sql`
-      insert into niches (slug, name, description, topics)
-      values (${n.slug}, ${n.name}, ${n.description}, ${jsonb(n.topics)})
+      insert into niches (slug, name, description, topics, settings)
+      values (${n.slug}, ${n.name}, ${n.description}, ${jsonb(n.topics)}, ${jsonb(n.settings)})
       on conflict (slug) do nothing`;
   }
   const niches = new Map(

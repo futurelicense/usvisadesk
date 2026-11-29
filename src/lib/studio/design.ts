@@ -99,7 +99,8 @@ export function normalizeDesign(v: unknown): Design {
     stat: str(d.stat, 120),
     headline: str(d.headline, 500),
     body: str(d.body, 3000),
-    disclaimer: str(d.disclaimer, 400) || DISCLAIMER,
+    // An empty disclaimer is allowed for industries without one; required ones are enforced on save.
+    disclaimer: typeof d.disclaimer === "string" ? d.disclaimer.slice(0, 400) : DISCLAIMER,
     caption: typeof d.caption === "string" ? d.caption.slice(0, 3000) : undefined,
     ai: aiDraft(d.ai),
     scale: numberMap(d.scale, 0.4, 2),

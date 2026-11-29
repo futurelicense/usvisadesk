@@ -1,4 +1,6 @@
 import { parseKeywordList, type AssignmentFilters, type Connector, type SourceConfig, type Topic } from "@/lib/catalog";
+import { normalizeIndustrySettings, type IndustrySettings } from "@/lib/industry";
+import { TEMPLATES } from "@/lib/studio/draft";
 import { fetchSourceItems, federalRegisterUrl, type FetchedItem } from "./connectors";
 import { jsonb, sql } from "./db";
 
@@ -197,44 +199,80 @@ export async function removeAssignment(sourceId: string, nicheId: string): Promi
 
 // Niches -------------------------------------------------------------------
 
-/** Topics are edited as lines of "Label: keyword, keyword", with an optional "(title)" marker. */
+/**
+ * Topics are edited as lines of "Label [id] (title): keyword, keyword". The [id] keeps a
+ * topic's identity when its label is edited, since filters and templates refer to it; new
+ * topics can leave it out and get one made from the label. (title) means match titles only.
+ */
 export function parseTopics(text: string): Topic[] {
   const topics: Topic[] = [];
-  for (const line of text.split("\n")) {
-    const match = line.match(/^\s*([^:]+?)\s*(\(title\))?\s*:\s*(.*)$/i);
+  const seen = new Set<string>();
+  // Browsers submit textarea line breaks as \r\n.
+  for (const line of text.split(/\r?\n/)) {
+    const match = line.match(/^\s*([^:[(]+?)\s*(?:\[([a-z0-9-]+)\])?\s*(\(title\))?\s*:\s*(.*)$/i);
     if (!match) continue;
     const label = match[1].trim();
-    const slug = slugify(label);
-    if (!slug) continue;
-    topics.push({ slug, label, keywords: parseKeywordList(match[3]), ...(match[2] ? { titleOnly: true } : {}) });
+    const slug = (match[2] || slugify(label)).toLowerCase();
+    if (!slug || seen.has(slug)) continue;
+    seen.add(slug);
+    topics.push({ slug, label, keywords: parseKeywordList(match[4]), ...(match[3] ? { titleOnly: true } : {}) });
   }
   return topics;
 }
 
 export function formatTopics(topics: Topic[]): string {
-  return topics.map((t) => `${t.label}${t.titleOnly ? " (title)" : ""}: ${t.keywords.join(", ")}`).join("\n");
+  return topics.map((t) => `${t.label} [${t.slug}]${t.titleOnly ? " (title)" : ""}: ${t.keywords.join(", ")}`).join("\n");
 }
 
-export async function createNiche(input: { name: string; slug: string; description: string; topics: Topic[] }): Promise<string> {
+/** Reads the industry pack fields from the industry form. */
+export function readIndustrySettingsForm(form: FormData): IndustrySettings {
+  const templateLabels: Record<string, { label: string; badge: string }> = {};
+  for (const id of Object.keys(TEMPLATES)) {
+    templateLabels[id] = {
+      label: String(form.get(`template_${id}_label`) ?? ""),
+      badge: String(form.get(`template_${id}_badge`) ?? ""),
+    };
+  }
+  return normalizeIndustrySettings({
+    disclaimer: String(form.get("disclaimer") ?? ""),
+    aiAudience: String(form.get("aiAudience") ?? ""),
+    aiGuidance: String(form.get("aiGuidance") ?? ""),
+    requireVerification: form.get("requireVerification") === "on",
+    defaultPalette: String(form.get("defaultPalette") ?? ""),
+    originalBadge: String(form.get("originalBadge") ?? ""),
+    templateLabels,
+  });
+}
+
+export async function createNiche(input: {
+  name: string;
+  slug: string;
+  description: string;
+  topics: Topic[];
+  settings: IndustrySettings;
+}): Promise<string> {
   const slug = slugify(input.slug || input.name);
-  if (!input.name.trim() || !slug) throw new AdminInputError("Give the niche a name.");
+  if (!input.name.trim() || !slug) throw new AdminInputError("Give the industry a name.");
   try {
     const [row] = await sql<{ id: string }[]>`
-      insert into niches (slug, name, description, topics)
-      values (${slug}, ${input.name.trim()}, ${input.description.trim()}, ${jsonb(input.topics)})
+      insert into niches (slug, name, description, topics, settings)
+      values (${slug}, ${input.name.trim()}, ${input.description.trim()}, ${jsonb(input.topics)}, ${jsonb(input.settings)})
       returning id`;
     return row.id;
   } catch (err) {
-    if ((err as { code?: string }).code === "23505") throw new AdminInputError("A niche with that slug already exists.");
+    if ((err as { code?: string }).code === "23505") throw new AdminInputError("An industry with that slug already exists.");
     throw err;
   }
 }
 
-export async function updateNiche(id: string, input: { name: string; description: string; topics: Topic[] }): Promise<void> {
-  if (!input.name.trim()) throw new AdminInputError("Give the niche a name.");
+export async function updateNiche(
+  id: string,
+  input: { name: string; description: string; topics: Topic[]; settings: IndustrySettings },
+): Promise<void> {
+  if (!input.name.trim()) throw new AdminInputError("Give the industry a name.");
   await sql`
     update niches set name = ${input.name.trim()}, description = ${input.description.trim()},
-                      topics = ${jsonb(input.topics)}, updated_at = now()
+                      topics = ${jsonb(input.topics)}, settings = ${jsonb(input.settings)}, updated_at = now()
      where id = ${id}`;
 }
 

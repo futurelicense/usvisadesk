@@ -156,7 +156,12 @@ describe("source health", () => {
 describe("workspaces", () => {
   test("follows filter the feed and only accept the niche's sources", async () => {
     const a = await makeMember("a@example.com", "employment-labor", [sourceId]);
-    assert.deepEqual(await followedSourceIds(a.workspace.id), [sourceId]);
+    const followed = await followedSourceIds(a.workspace.id);
+    const references = await sql<{ id: string }[]>`
+      select s.id from sources s join source_niches sn on sn.source_id = s.id
+       where sn.niche_id = ${a.niche.id} and s.connector = 'reference' and sn.is_default`;
+    assert.ok(followed.includes(sourceId), "the chosen source is followed");
+    assert.equal(followed.length, 1 + references.length, "plus the industry's default reference links");
     assert.equal((await nicheFeed(a.niche, { sourceIds: await followedSourceIds(a.workspace.id) })).length, 2);
 
     const [immOnly] = await sql<{ id: string }[]>`select id from sources where slug = 'uscis-alerts'`;
@@ -231,6 +236,32 @@ describe("drafts and verification", () => {
     const draft = await createDraft(m, { ...createOriginalDraft(DEFAULT_BRAND), headline: "x".repeat(9000), evil: "<script>" } as never);
     assert.equal(draft.design.headline.length, 500);
     assert.equal("evil" in draft.design, false);
+  });
+});
+
+describe("industries", () => {
+  test("tax is seeded as a full industry pack with its own sources", async () => {
+    const tax = (await getNicheBySlug("tax"))!;
+    assert.equal(tax.settings.templateLabels.alert?.label, "IRS guidance");
+    assert.match(tax.settings.aiAudience, /CPAs/);
+    const slugs = (await sql<{ slug: string }[]>`
+      select s.slug from sources s join source_niches sn on sn.source_id = s.id where sn.niche_id = ${tax.id} order by s.slug`).map((r) => r.slug);
+    for (const slug of ["fr-tax", "gnews-irs", "gnews-tax", "fr-public-inspection", "ref-irs-newsroom"]) assert.ok(slugs.includes(slug), slug);
+  });
+
+  test("a required disclaimer can be reworded but not removed; an industry without one allows none", async () => {
+    const m = await makeMember("tax@example.com", "tax");
+    const draft = await createDraft(m, { ...createOriginalDraft(DEFAULT_BRAND, m.niche.settings), headline: "Deadline reminder", disclaimer: "" });
+    assert.match(draft.design.disclaimer, /not tax or legal advice/, "restored on create");
+    const reworded = await saveDraft(m, draft.id, { ...draft.design, disclaimer: "Not advice. See irs.gov." });
+    assert.equal(reworded?.design.disclaimer, "Not advice. See irs.gov.");
+    const emptied = await saveDraft(m, draft.id, { ...draft.design, disclaimer: "   " });
+    assert.match(emptied!.design.disclaimer, /not tax or legal advice/, "restored on save");
+
+    await sql`update niches set settings = settings || '{"disclaimer": ""}'::jsonb where id = ${m.niche.id}`;
+    const relaxed = { ...m, niche: (await getNicheBySlug("tax"))! };
+    const open = await saveDraft(relaxed, draft.id, { ...draft.design, disclaimer: "" });
+    assert.equal(open?.design.disclaimer, "");
   });
 });
 

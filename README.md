@@ -1,6 +1,12 @@
 # USVisa Desk
 
-A platform for following the updates that matter to a niche and turning them into branded social posts. U.S. immigration is the first niche, and employment and labor is the second. Platform admins can add niches and sources from the dashboard without a code change.
+A platform for following the updates that matter to an industry and turning them into branded social posts. Seven industry packs ship ready to use, each with sources that load automatically:
+
+- Regulated, with a required source check and a disclaimer: U.S. immigration, employment and labor, U.S. tax
+- General, with an optional check and no disclaimer: technology, entertainment, fashion
+- U.S. politics, with a required check, a neutral-wording AI rule, and a disclaimer
+
+Platform admins can add industries and sources from the dashboard without a code change.
 
 - **Updates**: a workspace's feed from the sources it follows, with source, topic, and date filters, bookmarks, and links to the originals.
 - **Studio**: branded PNGs in square, portrait, and story sizes, created from an update or from scratch, with optional AI drafting.
@@ -41,6 +47,19 @@ Each source is fetched once per refresh and stored as one record per update, whi
 - A refresh claims its source with an atomic database update, so overlapping runs (two workers, or a manual refresh during a scheduled one) never fetch the same source twice.
 - Updates are stored by id with upserts, so a retried run rewrites rows instead of duplicating them. Ids are the same hash the old file-based feed used, so existing links still resolve.
 - A failed fetch records the error and tries again sooner, and earlier items stay available. Workspaces see a "coverage may be incomplete" notice for failing or stale sources.
+
+### Industry packs
+
+An industry (stored as a "niche") is more than a source list. Each one sets:
+
+- its sources, with per-industry filters, and its topics
+- the disclaimer on every post, or none. When set, editors can reword it but not remove it, and the server enforces this on save.
+- who AI drafting writes for, plus extra drafting rules (for example, tax figures exactly as stated)
+- template names and labels, such as "IRS guidance" instead of "Policy alert"
+- the default colors for new workspaces and the label on original posts
+- whether a source check is required before download and caption copy
+
+Admins edit all of this on the industry page. Topic ids appear in brackets (`Label [id]: keywords`) and must stay as they are, because filters and templates refer to them.
 
 ### Filters and topics
 

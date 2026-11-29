@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { UpdateCard } from "@/components/UpdateCard";
 import { getStoredUpdate } from "@/server/feed";
 import { requireWorkspace, savedUpdateIds } from "@/server/workspace";
+import "../updates/updates.css";
 
 export const metadata: Metadata = { title: "Saved updates — USVisa Desk" };
 export const dynamic = "force-dynamic";
@@ -19,7 +20,7 @@ export default async function SavedPage() {
         <p className="muted">Bookmarks for this workspace. Saving an update doesn&apos;t create a draft.</p>
       </header>
       {items.length ? (
-        <div className="card-list">
+        <div className="u-cards">
           {items.map((item) => (
             <UpdateCard key={item.id} item={item} saved topics={niche.topics} />
           ))}

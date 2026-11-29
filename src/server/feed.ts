@@ -1,4 +1,5 @@
 import { buildFeed, type AssignmentFilters, type FeedItem, type SourceConfig, type Topic } from "@/lib/catalog";
+import { normalizeIndustrySettings, type IndustrySettings } from "@/lib/industry";
 import { sql } from "./db";
 
 export interface Niche {
@@ -8,7 +9,13 @@ export interface Niche {
   description: string;
   topics: Topic[];
   status: "active" | "archived";
+  settings: IndustrySettings;
 }
+
+const toNiche = (row: Omit<Niche, "settings"> & { settings: unknown }): Niche => ({
+  ...row,
+  settings: normalizeIndustrySettings(row.settings),
+});
 
 export interface NicheSource {
   id: string;
@@ -27,20 +34,23 @@ export interface NicheSource {
 }
 
 export async function listNiches(includeArchived = false): Promise<Niche[]> {
-  return sql<Niche[]>`
-    select id, slug, name, description, topics, status from niches
+  const rows = await sql<(Omit<Niche, "settings"> & { settings: unknown })[]>`
+    select id, slug, name, description, topics, status, settings from niches
      where ${includeArchived} or status = 'active'
      order by name`;
+  return rows.map(toNiche);
 }
 
 export async function getNiche(id: string): Promise<Niche | null> {
-  const [row] = await sql<Niche[]>`select id, slug, name, description, topics, status from niches where id = ${id}`;
-  return row ?? null;
+  const [row] = await sql<(Omit<Niche, "settings"> & { settings: unknown })[]>`
+    select id, slug, name, description, topics, status, settings from niches where id = ${id}`;
+  return row ? toNiche(row) : null;
 }
 
 export async function getNicheBySlug(slug: string): Promise<Niche | null> {
-  const [row] = await sql<Niche[]>`select id, slug, name, description, topics, status from niches where slug = ${slug}`;
-  return row ?? null;
+  const [row] = await sql<(Omit<Niche, "settings"> & { settings: unknown })[]>`
+    select id, slug, name, description, topics, status, settings from niches where slug = ${slug}`;
+  return row ? toNiche(row) : null;
 }
 
 /** The sources approved for a niche. Draft sources aren't offered to workspaces yet. */

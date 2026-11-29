@@ -60,10 +60,22 @@ export async function apiWorkspace(): Promise<WorkspaceContext | null> {
 
 export async function createWorkspace(
   user: User,
-  input: { name: string; nicheId: string; sourceIds: string[]; brand: Brand },
+  input: {
+    name: string;
+    nicheId: string;
+    sourceIds: string[];
+    brand: Brand;
+    /** Also follow the industry's default reference links. Off when the caller listed them itself. */
+    includeDefaultReferences?: boolean;
+  },
 ): Promise<string> {
-  const allowed = new Set((await nicheSources(input.nicheId)).map((s) => s.id));
-  const follows = [...new Set(input.sourceIds)].filter((id) => allowed.has(id));
+  const approved = await nicheSources(input.nicheId);
+  const allowed = new Set(approved.map((s) => s.id));
+  const references =
+    input.includeDefaultReferences === false
+      ? []
+      : approved.filter((s) => s.connector === "reference" && s.isDefault).map((s) => s.id);
+  const follows = [...new Set([...input.sourceIds, ...references])].filter((id) => allowed.has(id));
   return sql.begin(async (tx) => {
     const [ws] = await tx<{ id: string }[]>`
       insert into workspaces (name, niche_id, brand)
@@ -195,8 +207,14 @@ export async function latestDraftForUpdate(workspaceId: string, updateId: string
   return row ? toDraft(row) : null;
 }
 
+/** An industry with a disclaimer requires it: an emptied one is put back. */
+function withRequiredDisclaimer(ctx: WorkspaceContext, design: Design): Design {
+  const required = ctx.niche.settings.disclaimer;
+  return required && !design.disclaimer.trim() ? { ...design, disclaimer: required } : design;
+}
+
 export async function createDraft(ctx: WorkspaceContext, input: unknown): Promise<DraftRecord> {
-  const design = normalizeDesign(input);
+  const design = withRequiredDisclaimer(ctx, normalizeDesign(input));
   let updateId: string | null = null;
   if (design.origin === "update") {
     const [u] = await sql<{ id: string }[]>`select id from updates where id = ${design.itemId}`;
@@ -218,7 +236,7 @@ export class DraftError extends Error {}
 export async function saveDraft(ctx: WorkspaceContext, draftId: string, input: unknown): Promise<DraftRecord | null> {
   const existing = await getDraft(ctx.workspace.id, draftId);
   if (!existing) return null;
-  const design = normalizeDesign(input);
+  const design = withRequiredDisclaimer(ctx, normalizeDesign(input));
   design.origin = existing.origin;
   design.itemId = existing.updateId ?? "";
   const [row] = await sql<DraftRow[]>`

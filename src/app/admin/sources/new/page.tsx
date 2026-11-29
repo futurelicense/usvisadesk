@@ -13,7 +13,7 @@ export default function NewSourcePage() {
         </p>
         <h1>Add a source</h1>
         <p className="muted">
-          Preview a feed to check it before enabling it. After saving, assign it to niches with filters on the next
+          Preview a feed to check it before enabling it. After saving, assign it to industries with filters on the next
           screen.
         </p>
       </header>

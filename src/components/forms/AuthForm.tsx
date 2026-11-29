@@ -13,7 +13,7 @@ export function AuthForm({ mode, next }: { mode: "login" | "signup"; next?: stri
       <h1>{mode === "login" ? "Sign in" : "Create your account"}</h1>
       <p className="auth-lede">
         {mode === "login"
-          ? "Follow the updates for your niche and turn them into branded posts."
+          ? "Follow the updates for your industry and turn them into branded posts."
           : "Set up a workspace for your firm or brand in a minute."}
       </p>
       <input type="hidden" name="next" value={next ?? ""} />

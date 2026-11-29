@@ -19,14 +19,13 @@ import {
   contrastRatio,
   createDraft,
   createOriginalDraft,
-  DISCLAIMER,
   extractStat,
   formatSourceDate,
   FORMATS,
   isDraggable,
   PALETTES,
-  TEMPLATES,
 } from "@/lib/studio/draft";
+import { templatesFor, type IndustrySettings } from "@/lib/industry";
 import type {
   AiDraft,
   AiDraftErrorCode,
@@ -64,6 +63,8 @@ interface StudioProps {
   start: StudioStart;
   aiEnabled: boolean;
   workspaceName: string;
+  /** The workspace's industry: disclaimer, template names, and whether checks are required. */
+  industry: IndustrySettings;
 }
 
 const TABS: { id: QueueTab; label: string }[] = [
@@ -129,13 +130,14 @@ async function readJson<T>(res: Response): Promise<T | null> {
   return (await res.json().catch(() => null)) as T | null;
 }
 
-export default function Studio({ items, draftsByUpdate, initialBrand, start, aiEnabled, workspaceName }: StudioProps) {
+export default function Studio({ items, draftsByUpdate, initialBrand, start, aiEnabled, workspaceName, industry }: StudioProps) {
+  const templates = useMemo(() => templatesFor(industry), [industry]);
   const [brand, setBrand] = useState<Brand>(initialBrand);
   const [item, setItem] = useState<UpdateItem | null>(start.kind === "update" || start.kind === "draft" ? start.item : null);
   const [design, setDesign] = useState<Design | null>(() => {
     if (start.kind === "draft") return start.draft.design;
-    if (start.kind === "update") return start.draft?.design ?? createDraft(start.item, initialBrand);
-    if (start.kind === "original") return createOriginalDraft(initialBrand);
+    if (start.kind === "update") return start.draft?.design ?? createDraft(start.item, initialBrand, industry);
+    if (start.kind === "original") return createOriginalDraft(initialBrand, industry);
     return null;
   });
   const [draftId, setDraftId] = useState<string | null>(
@@ -191,6 +193,11 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
   }, [draftId]);
 
   const queue = useMemo(() => items.filter((i) => tabOf(i) === tab).slice(0, QUEUE_LIMIT), [items, tab]);
+  // Industries without enforcement news don't need an empty Enforcement tab.
+  const tabs = useMemo(
+    () => TABS.filter((t) => t.id !== "enforcement" || tab === "enforcement" || items.some((i) => tabOf(i) === "enforcement")),
+    [items, tab],
+  );
 
   // Fit the canvas to the space available, whatever the screen size.
   const hasDesign = design !== null;
@@ -218,6 +225,8 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
   const fingerprint = design ? contentFingerprint(design) : "";
   // Unlocked only when the saved confirmation matches what's on screen now.
   const verified = Boolean(verifiedHash) && verifiedHash === fingerprint;
+  // Some industries don't require the check; it's still offered and recorded.
+  const canExport = verified || !industry.requireVerification;
 
   const setUrl = useCallback((query: string) => {
     window.history.replaceState(null, "", `/studio${query}`);
@@ -346,12 +355,12 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
         return;
       }
     }
-    await switchTo({ item: next, design: createDraft(next, brand), draftId: null, verifiedHash: null });
+    await switchTo({ item: next, design: createDraft(next, brand, industry), draftId: null, verifiedHash: null });
     setUrl(`?update=${next.id}`);
   }
 
   async function newOriginal() {
-    await switchTo({ item: null, design: createOriginalDraft(brand), draftId: null, verifiedHash: null });
+    await switchTo({ item: null, design: createOriginalDraft(brand, industry), draftId: null, verifiedHash: null });
     setUrl("?new=1");
   }
 
@@ -417,7 +426,7 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
       updateBrand({ handle: text.trim() });
     } else if (id === "disclaimer") {
       // The disclaimer can be reworded, but not removed.
-      update({ disclaimer: text.trim() || DISCLAIMER });
+      update({ disclaimer: text.trim() || industry.disclaimer });
     } else if (id !== "source") {
       update({ [id]: text.trim() });
     }
@@ -510,10 +519,10 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
 
   function changeTemplate(template: TemplateId) {
     if (!design) return;
-    const wasDefaultBadge = design.badge === TEMPLATES[design.template].badge;
+    const wasDefaultBadge = design.badge === templates[design.template].badge;
     update({
       template,
-      badge: wasDefaultBadge ? TEMPLATES[template].badge : design.badge,
+      badge: wasDefaultBadge ? templates[template].badge : design.badge,
       stat: design.stat || (item ? extractStat(template, item) : ""),
     });
   }
@@ -567,7 +576,7 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
   }
 
   function resetDraft() {
-    setDesign(item ? createDraft(item, brand) : createOriginalDraft(brand));
+    setDesign(item ? createDraft(item, brand, industry) : createOriginalDraft(brand, industry));
     setSelected(null);
     clearAiState();
     if (draftIdRef.current) scheduleSave();
@@ -602,7 +611,7 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
 
   async function exportPng() {
     const node = stageRef.current;
-    if (!node || !design || !verified) return;
+    if (!node || !design || !canExport) return;
     setExporting(true);
     setSelected(null);
     setEditing(null);
@@ -629,7 +638,7 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
   }
 
   async function copyCaption() {
-    if (!design || !verified) return;
+    if (!design || !canExport) return;
     try {
       await navigator.clipboard.writeText(buildCaption(design, item));
       setNotice("Caption copied.");
@@ -684,7 +693,7 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
       <div className="studio-grid">
         <aside className="studio-queue" aria-label="Updates to post about">
           <div className="queue-tabs" role="group" aria-label="Filter updates">
-            {TABS.map((t) => (
+            {tabs.map((t) => (
               <button
                 key={t.id}
                 type="button"
@@ -707,7 +716,7 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
                   onClick={() => void openItem(q)}
                 >
                   <span className="queue-thumb" aria-hidden>
-                    <ScaledCanvas design={{ ...createDraft(q, brand), format: "square" }} item={q} brand={brand} width={THUMB_WIDTH} />
+                    <ScaledCanvas design={{ ...createDraft(q, brand, industry), format: "square" }} item={q} brand={brand} width={THUMB_WIDTH} />
                   </span>
                   <span className="queue-text">
                     <strong>{q.title}</strong>
@@ -785,7 +794,7 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
                     aria-label="Headline, rough notes, or full copy"
                     rows={5}
                     value={design.notes}
-                    placeholder="We're hosting a free H-1B Q&A on June 12 at 6 pm…"
+                    placeholder="We're hosting a free Q&A on June 12 at 6 pm…"
                     onChange={(e) => update({ notes: e.target.value })}
                   />
                 </label>
@@ -938,7 +947,7 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
             <section>
               <h2>Template</h2>
               <div className="chip-row">
-                {(Object.keys(TEMPLATES) as TemplateId[]).map((t) => (
+                {(Object.keys(templates) as TemplateId[]).map((t) => (
                   <button
                     key={t}
                     type="button"
@@ -946,7 +955,7 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
                     className={design.template === t ? "active" : undefined}
                     onClick={() => changeTemplate(t)}
                   >
-                    {TEMPLATES[t].label}
+                    {templates[t].label}
                   </button>
                 ))}
               </div>
@@ -962,7 +971,7 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
                     aria-label={ELEMENT_LABELS[id]}
                     rows={rows}
                     value={design[id]}
-                    placeholder={id === "stat" ? TEMPLATES[design.template].statHint : undefined}
+                    placeholder={id === "stat" ? templates[design.template].statHint : undefined}
                     onChange={(e) => update({ [id]: e.target.value })}
                     onBlur={id === "disclaimer" ? (e) => setText(id, e.target.value) : undefined}
                   />
@@ -1074,14 +1083,17 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
                     : "I checked this graphic and caption against the source."}
                 </span>
               </label>
+              {!industry.requireVerification ? (
+                <p className="panel-note">Checking is optional for this industry, but recommended.</p>
+              ) : null}
               {!verified && verifiedHash ? (
                 <p className="panel-note">The content or source changed since it was checked. Check it again to unlock.</p>
               ) : null}
-              <button type="button" className="primary" disabled={!verified || exporting || overflowing} onClick={() => void exportPng()}>
+              <button type="button" className="primary" disabled={!canExport || exporting || overflowing} onClick={() => void exportPng()}>
                 {exporting ? "Preparing…" : `Download ${format.width}×${format.height} PNG`}
               </button>
               <div className="button-row">
-                <button type="button" className="ghost" disabled={!verified} onClick={() => void copyCaption()}>
+                <button type="button" className="ghost" disabled={!canExport} onClick={() => void copyCaption()}>
                   Copy caption
                 </button>
                 <button type="button" className="ghost" onClick={resetDraft}>

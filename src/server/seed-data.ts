@@ -1,4 +1,5 @@
 import type { AssignmentFilters, Connector, SourceConfig, Topic } from "@/lib/catalog";
+import type { IndustrySettings } from "@/lib/industry";
 
 /**
  * Starting catalog. Seeding only adds what's missing, so admin edits made later in the
@@ -11,7 +12,10 @@ export interface SeedNiche {
   name: string;
   description: string;
   topics: Topic[];
+  settings: IndustrySettings;
 }
+
+const LEGAL_DISCLAIMER = "General information only, not legal advice. Check the source for details.";
 
 export interface SeedSource {
   slug: string;
@@ -134,18 +138,224 @@ const LABOR_TOPICS: Topic[] = [
   { slug: "pre-publication", label: "Filed for publication", keywords: [] },
 ];
 
+// Tax ------------------------------------------------------------------------
+
+const TAX_KEYWORDS = [
+  "tax", "taxes", "taxpayer*", "IRS", "Treasury", "deduction*", "credit*", "filing", "refund*", "withholding",
+  "1099", "W-2", "estate tax", "gift tax", "capital gain*", "depreciation", "IRA", "401(k)",
+];
+
+const TAX_TOPICS: Topic[] = [
+  { slug: "individuals", label: "Individuals", keywords: ["individual*", "taxpayer*", "refund*", "standard deduction", "W-2", "withholding", "filing season"] },
+  { slug: "business", label: "Business", keywords: ["business*", "employer*", "corporat*", "partnership*", "S corporation*", "payroll", "1099"] },
+  { slug: "credits", label: "Credits and deductions", keywords: ["credit*", "deduction*", "EITC", "child tax credit", "energy credit*"] },
+  { slug: "deadlines", label: "Deadlines and filing", keywords: ["deadline*", "due date*", "extension*", "filing season", "estimated tax*"] },
+  { slug: "retirement", label: "Retirement", keywords: ["IRA", "401(k)", "retirement", "pension*", "required minimum distribution*", "RMD"] },
+  { slug: "international", label: "International", keywords: ["international", "foreign", "FBAR", "FATCA", "treaty", "expatriat*"] },
+  { slug: "guidance", label: "Rules and guidance", keywords: ["regulation*", "proposed", "final rule*", "notice", "revenue procedure*", "revenue ruling*", "guidance"] },
+  { slug: "rates", label: "Rates and amounts", keywords: ["interest rate*", "inflation adjustment*", "threshold*", "limit*"] },
+  {
+    slug: "enforcement",
+    label: "Enforcement",
+    titleOnly: true,
+    keywords: ["charged", "indict*", "sentenced", "convicted", "pleads guilty", "fraud", "scam*", "evasion", "criminal"],
+  },
+  { slug: "pre-publication", label: "Filed for publication", keywords: [] },
+];
+
+// Starter packs beyond regulated industries --------------------------------
+// These industries aren't regulated like immigration or tax, so posts carry no legal
+// disclaimer and the source check is optional. Politics keeps both, for accuracy.
+
+/** Shopping roundups that general publishers mix into their feeds. */
+const SHOPPING_EXCLUDE = ["deals", "black friday", "cyber monday", "gift guide", "gift guides", "coupon*", "promo code*", "best gifts"];
+
+const TECH_TOPICS: Topic[] = [
+  { slug: "ai", label: "AI", keywords: ["artificial intelligence", "AI", "machine learning", "OpenAI", "Anthropic", "chatbot*", "LLM*", "Gemini", "ChatGPT"] },
+  { slug: "devices", label: "Devices", keywords: ["phone*", "smartphone*", "iPhone", "Pixel", "laptop*", "tablet*", "iPad", "wearable*", "headphone*", "Kindle"] },
+  { slug: "software", label: "Software and apps", keywords: ["app", "apps", "software", "iOS", "Android", "Windows", "macOS", "browser*"] },
+  { slug: "security", label: "Security and privacy", keywords: ["security", "hack*", "breach*", "ransomware", "vulnerabilit*", "privacy", "malware"] },
+  { slug: "business", label: "Business and funding", keywords: ["funding", "raises", "acquisition*", "acquire*", "layoff*", "IPO", "earnings", "valuation", "startup*"] },
+  { slug: "policy", label: "Policy and courts", keywords: ["FTC", "antitrust", "regulat*", "lawsuit*", "countersuit", "court", "ban", "bans", "banned"] },
+  { slug: "gaming", label: "Gaming", keywords: ["game", "games", "gaming", "console*", "Xbox", "PlayStation", "Nintendo", "Steam"] },
+  { slug: "space-evs", label: "Space and EVs", keywords: ["space", "SpaceX", "NASA", "rocket*", "satellite*", "electric vehicle*", "EV", "EVs", "Tesla"] },
+];
+
+const POLITICS_TOPICS: Topic[] = [
+  { slug: "congress", label: "Congress", keywords: ["Congress", "Senate", "House", "bill", "bills", "legislation", "lawmaker*", "Speaker", "senator*", "representative*"] },
+  { slug: "white-house", label: "White House", keywords: ["White House", "president*", "executive order*", "administration", "proclamation*", "cabinet"] },
+  { slug: "courts", label: "Courts", keywords: ["Supreme Court", "court", "courts", "judge*", "ruling*", "justice*"] },
+  { slug: "elections", label: "Elections", keywords: ["election*", "campaign*", "voter*", "ballot*", "primar*", "poll", "polls", "polling", "midterm*"] },
+  { slug: "policy", label: "Policy", keywords: ["tariff*", "budget", "tax", "taxes", "immigration", "health care", "healthcare", "spending", "shutdown"] },
+  { slug: "states", label: "States", keywords: ["governor*", "state legislature*", "statehouse", "attorney general"] },
+  { slug: "world", label: "Foreign policy", keywords: ["foreign policy", "NATO", "Ukraine", "China", "Russia", "Israel", "sanction*", "diplomat*", "summit"] },
+];
+
+const ENTERTAINMENT_TOPICS: Topic[] = [
+  { slug: "film", label: "Film", keywords: ["film", "films", "movie*", "box office", "director*", "trailer*", "cinematograph*", "screenplay"] },
+  { slug: "tv", label: "TV and streaming", keywords: ["TV", "series", "season", "streaming", "Netflix", "HBO", "Disney+", "Apple TV", "episode*", "showrunner*"] },
+  { slug: "music", label: "Music", keywords: ["album*", "single", "tour", "tours", "concert*", "song*", "Billboard", "chart*", "rapper*", "singer*"] },
+  { slug: "awards", label: "Awards", keywords: ["Oscar*", "Emmy*", "Grammy*", "Golden Globe*", "award*", "nominat*", "festival*"] },
+  { slug: "business", label: "Industry business", keywords: ["deal", "studio*", "merger*", "ratings", "renew*", "cancel*", "greenlit", "box office", "acquire*"] },
+  { slug: "people", label: "People", keywords: ["actor*", "actress*", "star", "stars", "celebrit*", "interview*", "dies", "obituary"] },
+];
+
+const FASHION_TOPICS: Topic[] = [
+  { slug: "runway", label: "Runway", keywords: ["runway", "fashion week", "collection*", "couture", "catwalk", "show", "shows", "resort", "pre-fall"] },
+  { slug: "brands", label: "Brands and designers", keywords: ["brand*", "luxury", "designer*", "creative director*", "LVMH", "Kering", "Gucci", "Chanel", "Prada", "Dior", "Hermes"] },
+  { slug: "retail", label: "Retail", keywords: ["retail*", "store*", "sales", "e-commerce", "drop", "drops", "launch*", "pop-up*"] },
+  { slug: "beauty", label: "Beauty", keywords: ["beauty", "fragrance*", "makeup", "skincare", "perfume*"] },
+  { slug: "streetwear", label: "Streetwear and sneakers", keywords: ["streetwear", "sneaker*", "Nike", "Adidas", "New Balance", "collab*", "collaboration*"] },
+  { slug: "sustainability", label: "Sustainability", keywords: ["sustainab*", "resale", "secondhand", "circular", "recycl*"] },
+  {
+    slug: "celebrity-style",
+    label: "Celebrity style",
+    keywords: ["wears", "wore", "wearing", "outfit*", "gown*", "red carpet", "ensemble*", "dressed", "dress", "LBD", "look", "looks"],
+  },
+  { slug: "business", label: "Business", keywords: ["earnings", "revenue", "acquisition*", "CEO", "appoint*", "layoff*", "settle*", "IPO"] },
+];
+
+const FASHION_KEYWORDS = [
+  "fashion", "runway", "collection*", "designer*", "streetwear", "sneaker*", "luxury", "brand*", "collab*", "apparel", "footwear", "style",
+];
+
+const NO_DISCLAIMER = "";
+
 export const SEED_NICHES: SeedNiche[] = [
   {
     slug: "immigration",
     name: "U.S. immigration",
     description: "Visas, green cards, citizenship, and immigration policy, from USCIS, the Federal Register, and the press.",
     topics: IMMIGRATION_TOPICS,
+    settings: {
+      disclaimer: LEGAL_DISCLAIMER,
+      aiAudience: "immigration attorneys and consultants, writing about U.S. immigration developments",
+      aiGuidance:
+        'Where the source uses charged terms for people, such as "illegal alien", write "noncitizen" or a more specific status the source supports, unless you are quoting.',
+      requireVerification: true,
+      defaultPalette: "Harbor",
+      templateLabels: {},
+      originalBadge: "Announcement",
+    },
   },
   {
     slug: "employment-labor",
     name: "Employment and labor",
     description: "Wage, safety, discrimination, union, and benefits rules for employers, from DOL, EEOC, NLRB, and the press.",
     topics: LABOR_TOPICS,
+    settings: {
+      disclaimer: LEGAL_DISCLAIMER,
+      aiAudience: "employment lawyers, HR leaders, and employers, writing about U.S. labor and employment rules",
+      aiGuidance: "Say which employers a rule covers (size, industry, location) when the source states it.",
+      requireVerification: true,
+      defaultPalette: "Ledger",
+      templateLabels: { alert: { label: "Rule update", badge: "Rule update" } },
+      originalBadge: "Announcement",
+    },
+  },
+  {
+    slug: "tax",
+    name: "U.S. tax",
+    description: "IRS and Treasury guidance, deadlines, credits, and enforcement for individuals and businesses.",
+    topics: TAX_TOPICS,
+    settings: {
+      disclaimer: "General information only, not tax or legal advice. Check the source for details.",
+      aiAudience: "CPAs, enrolled agents, and tax preparers, writing about U.S. federal tax developments",
+      aiGuidance:
+        "Give tax years, dollar thresholds, and due dates exactly as the source states them, and say which taxpayers they apply to. Don't calculate amounts the source doesn't give.",
+      requireVerification: true,
+      defaultPalette: "Evergreen",
+      templateLabels: {
+        alert: { label: "IRS guidance", badge: "IRS guidance" },
+        fee: { label: "Amount change", badge: "New amount" },
+        deadline: { label: "Due date", badge: "Due date" },
+      },
+      originalBadge: "Client update",
+    },
+  },
+  {
+    slug: "technology",
+    name: "Technology",
+    description: "AI, devices, software, security, and the business and policy of tech.",
+    topics: TECH_TOPICS,
+    settings: {
+      disclaimer: NO_DISCLAIMER,
+      aiAudience: "tech professionals, founders, and enthusiasts following technology news",
+      aiGuidance:
+        "Treat rumors and leaks as unconfirmed, and say so. Don't describe unannounced products or prices as fact. Give version numbers, prices, and release dates exactly as the source states them.",
+      requireVerification: false,
+      defaultPalette: "Ledger",
+      templateLabels: {
+        alert: { label: "Tech news", badge: "Tech news" },
+        fee: { label: "Price change", badge: "New price" },
+        deadline: { label: "Release date", badge: "Coming soon" },
+        bulletin: { label: "By the numbers", badge: "By the numbers" },
+      },
+      originalBadge: "Update",
+    },
+  },
+  {
+    slug: "politics",
+    name: "U.S. politics",
+    description: "Congress, the White House, courts, elections, and policy, from official sources and nonpartisan reporting.",
+    topics: POLITICS_TOPICS,
+    settings: {
+      disclaimer: "Summary of public reporting. Check the source for details.",
+      aiAudience: "readers following U.S. politics and policy, of every political view",
+      aiGuidance:
+        "Stay strictly neutral: describe actions and votes, attribute every claim and characterization to whoever made it, and don't infer motives or predict outcomes. Distinguish proposals from enacted laws, and give vote counts, polls, and dates exactly as the source states them, with the pollster when there is one.",
+      requireVerification: true,
+      defaultPalette: "Paper",
+      templateLabels: {
+        alert: { label: "Policy update", badge: "Policy update" },
+        fee: { label: "By the numbers", badge: "By the numbers" },
+        deadline: { label: "Key date", badge: "Key date" },
+        bulletin: { label: "The vote", badge: "The vote" },
+      },
+      originalBadge: "Statement",
+    },
+  },
+  {
+    slug: "entertainment",
+    name: "Entertainment",
+    description: "Film, TV and streaming, music, awards, and the entertainment business.",
+    topics: ENTERTAINMENT_TOPICS,
+    settings: {
+      disclaimer: NO_DISCLAIMER,
+      aiAudience: "entertainment fans and industry followers",
+      aiGuidance:
+        "Treat rumors and unconfirmed reports as unconfirmed. Don't speculate about people's private lives or health. Don't reveal plot details beyond what the source's headline already says.",
+      requireVerification: false,
+      defaultPalette: "Noir",
+      templateLabels: {
+        alert: { label: "Breaking", badge: "Breaking" },
+        fee: { label: "Box office", badge: "Box office" },
+        deadline: { label: "Release date", badge: "Out soon" },
+        bulletin: { label: "Chart watch", badge: "Chart watch" },
+      },
+      originalBadge: "Announcement",
+    },
+  },
+  {
+    slug: "fashion",
+    name: "Fashion",
+    description: "Runway, designers and brands, retail, beauty, streetwear, and the business of fashion.",
+    topics: FASHION_TOPICS,
+    settings: {
+      disclaimer: NO_DISCLAIMER,
+      aiAudience: "fashion professionals, stylists, and brand teams",
+      aiGuidance:
+        "Name brands, designers, and collections exactly as the source does. Attribute trend claims to whoever made them. Don't comment on people's bodies or appearance beyond what they wore.",
+      requireVerification: false,
+      defaultPalette: "Blush",
+      templateLabels: {
+        alert: { label: "Fashion news", badge: "Fashion news" },
+        fee: { label: "Price point", badge: "Price" },
+        deadline: { label: "Drop date", badge: "Dropping soon" },
+        bulletin: { label: "Trend report", badge: "Trend report" },
+      },
+      originalBadge: "Just in",
+    },
   },
 ];
 
@@ -234,7 +444,11 @@ export const SEED_SOURCES: SeedSource[] = [
     tier: "official",
     refreshMinutes: 60,
     config: { mode: "public_inspection", alwaysTopics: ["pre-publication"] },
-    niches: { immigration: immTopical, "employment-labor": { include: LABOR_KEYWORDS } },
+    niches: {
+      immigration: immTopical,
+      "employment-labor": { include: LABOR_KEYWORDS },
+      tax: { include: ["tax", "taxes", "taxpayer*", "Internal Revenue", "IRS", "excise"] },
+    },
   },
   {
     slug: "fr-immigration",
@@ -358,6 +572,198 @@ export const SEED_SOURCES: SeedSource[] = [
     niches: { "employment-labor": { include: LABOR_KEYWORDS } },
   },
 
+  // U.S. tax.
+  {
+    slug: "fr-tax",
+    name: "Federal Register · IRS and Treasury tax",
+    connector: "federal_register",
+    url: "",
+    tier: "official",
+    refreshMinutes: 120,
+    config: { agencies: ["internal-revenue-service"], perPage: 40 },
+    niches: { tax: {} },
+  },
+  {
+    slug: "gnews-irs",
+    name: "IRS Newsroom",
+    connector: "rss",
+    // The IRS's own RSS isn't reachable by scripts; its newsroom comes through Google News, .gov only.
+    url: googleNews('site:irs.gov (newsroom OR "news release" OR IR-2026 OR IR-2027) when:60d'),
+    tier: "official",
+    refreshMinutes: 120,
+    config: { googleNews: true, requireGovPublisher: true },
+    niches: { tax: { exclude: ["IRS news bulletins"] } },
+  },
+  {
+    slug: "gnews-tax",
+    name: "Tax News",
+    connector: "rss",
+    url: googleNews('("IRS" OR "tax deduction" OR "tax credit" OR "tax filing" OR "Treasury guidance" OR "tax law") when:14d'),
+    tier: "news",
+    refreshMinutes: 60,
+    config: { googleNews: true },
+    niches: { tax: { include: TAX_KEYWORDS } },
+  },
+
+  // Technology.
+  ...(
+    [
+      ["the-verge", "The Verge", "https://www.theverge.com/rss/index.xml"],
+      ["techcrunch", "TechCrunch", "https://techcrunch.com/feed/"],
+      ["ars-technica", "Ars Technica", "https://feeds.arstechnica.com/arstechnica/index"],
+      ["wired", "Wired", "https://www.wired.com/feed/rss"],
+      ["engadget", "Engadget", "https://www.engadget.com/rss.xml"],
+      ["mit-tech-review", "MIT Technology Review", "https://www.technologyreview.com/feed/"],
+      ["hacker-news", "Hacker News", "https://hnrss.org/frontpage"],
+    ] as const
+  ).map(
+    ([slug, name, url]): SeedSource => ({
+      slug,
+      name,
+      connector: "rss",
+      url,
+      tier: "news",
+      refreshMinutes: 60,
+      config: {},
+      niches: { technology: { exclude: SHOPPING_EXCLUDE } },
+    }),
+  ),
+  {
+    slug: "ftc-news",
+    name: "FTC Press Releases",
+    connector: "rss",
+    url: "https://www.ftc.gov/feeds/press-release.xml",
+    tier: "official",
+    refreshMinutes: 120,
+    config: {},
+    niches: {
+      technology: { include: ["tech*", "data", "privacy", "AI", "artificial intelligence", "app*", "online", "platform*", "software", "Amazon", "Google", "Meta", "Microsoft", "Apple"] },
+      fashion: { include: ["Shein", "Temu", "apparel", "clothing", "textile*", "Made in USA", "retail*"] },
+    },
+  },
+  {
+    slug: "gnews-tech",
+    name: "Tech News Search",
+    connector: "rss",
+    url: googleNews('("artificial intelligence" OR startup OR cybersecurity OR smartphone OR "tech company" OR semiconductor) when:7d'),
+    tier: "news",
+    refreshMinutes: 60,
+    config: { googleNews: true },
+    niches: { technology: { exclude: SHOPPING_EXCLUDE } },
+  },
+
+  // U.S. politics.
+  {
+    slug: "white-house",
+    name: "White House",
+    connector: "rss",
+    url: "https://www.whitehouse.gov/news/feed/",
+    tier: "official",
+    refreshMinutes: 60,
+    config: {},
+    niches: { politics: {} },
+  },
+  {
+    slug: "fr-presidential",
+    name: "Federal Register · Presidential documents",
+    connector: "federal_register",
+    url: "",
+    tier: "official",
+    refreshMinutes: 120,
+    config: { types: ["PRESDOCU"], perPage: 25 },
+    niches: { politics: {} },
+  },
+  ...(
+    [
+      ["npr-politics", "NPR Politics", "https://feeds.npr.org/1014/rss.xml"],
+      ["pbs-politics", "PBS NewsHour Politics", "https://www.pbs.org/newshour/feeds/rss/politics"],
+      ["politico", "Politico", "https://rss.politico.com/politics-news.xml"],
+      ["the-hill", "The Hill", "https://thehill.com/news/feed/"],
+      ["roll-call", "Roll Call", "https://rollcall.com/feed/"],
+      ["ballotpedia-news", "Ballotpedia News", "https://news.ballotpedia.org/feed/"],
+    ] as const
+  ).map(
+    ([slug, name, url]): SeedSource => ({
+      slug,
+      name,
+      connector: "rss",
+      url,
+      tier: "news",
+      refreshMinutes: 60,
+      config: {},
+      niches: { politics: { exclude: SHOPPING_EXCLUDE } },
+    }),
+  ),
+
+  // Entertainment.
+  ...(
+    [
+      ["variety", "Variety", "https://variety.com/feed/"],
+      ["hollywood-reporter", "The Hollywood Reporter", "https://www.hollywoodreporter.com/feed/"],
+      ["deadline", "Deadline", "https://deadline.com/feed/"],
+      ["billboard", "Billboard", "https://www.billboard.com/feed/"],
+      ["rolling-stone", "Rolling Stone", "https://www.rollingstone.com/feed/"],
+      ["indiewire", "IndieWire", "https://www.indiewire.com/feed/"],
+    ] as const
+  ).map(
+    ([slug, name, url]): SeedSource => ({
+      slug,
+      name,
+      connector: "rss",
+      url,
+      tier: "news",
+      refreshMinutes: 60,
+      config: {},
+      // General newsrooms: keep entertainment and drop shopping posts and unrelated breaking news.
+      niches: { entertainment: { exclude: [...SHOPPING_EXCLUDE, "earthquake*", "alarm*"] } },
+    }),
+  ),
+  {
+    slug: "gnews-entertainment",
+    name: "Entertainment News Search",
+    connector: "rss",
+    url: googleNews('("box office" OR "streaming series" OR album OR "film festival" OR Emmys OR Grammys OR Oscars) when:7d'),
+    tier: "news",
+    refreshMinutes: 60,
+    config: { googleNews: true },
+    niches: { entertainment: { exclude: SHOPPING_EXCLUDE } },
+  },
+
+  // Fashion.
+  ...(
+    [
+      ["wwd", "WWD", "https://wwd.com/feed/", false],
+      ["vogue", "Vogue", "https://www.vogue.com/feed/rss", false],
+      ["harpers-bazaar", "Harper's Bazaar", "https://www.harpersbazaar.com/rss/all.xml/", false],
+      ["fashionista", "Fashionista", "https://fashionista.com/.rss/full/", false],
+      ["hypebeast", "Hypebeast", "https://hypebeast.com/feed", true],
+    ] as const
+  ).map(
+    ([slug, name, url, broad]): SeedSource => ({
+      slug,
+      name,
+      connector: "rss",
+      url,
+      tier: "news",
+      refreshMinutes: 60,
+      config: {},
+      // Hypebeast also covers TV and gadgets, so it keeps fashion headlines only.
+      niches: {
+        fashion: broad ? { include: FASHION_KEYWORDS, includeIn: "title", exclude: SHOPPING_EXCLUDE } : { exclude: SHOPPING_EXCLUDE },
+      },
+    }),
+  ),
+  {
+    slug: "gnews-fashion",
+    name: "Fashion News Search",
+    connector: "rss",
+    url: googleNews('("fashion week" OR runway OR "creative director" OR "luxury brand" OR streetwear OR "fashion brand") when:7d'),
+    tier: "news",
+    refreshMinutes: 60,
+    config: { googleNews: true },
+    niches: { fashion: { exclude: SHOPPING_EXCLUDE } },
+  },
+
   // Reference links: shown as pinned resources, never fetched.
   ...(
     [
@@ -369,6 +775,16 @@ export const SEED_SOURCES: SeedSource[] = [
       ["ref-eeoc-newsroom", "EEOC Newsroom", "https://www.eeoc.gov/newsroom", "employment-labor"],
       ["ref-nlrb-news", "NLRB News", "https://www.nlrb.gov/news-outreach/news-story", "employment-labor"],
       ["ref-osha-news", "OSHA News Releases", "https://www.osha.gov/news/newsreleases", "employment-labor"],
+      ["ref-irs-newsroom", "IRS Newsroom", "https://www.irs.gov/newsroom", "tax"],
+      ["ref-irs-calendar", "IRS Tax Calendar", "https://www.irs.gov/businesses/small-businesses-self-employed/online-tax-calendar", "tax"],
+      ["ref-treasury-press", "Treasury Press Releases", "https://home.treasury.gov/news/press-releases", "tax"],
+      ["ref-ftc-newsroom", "FTC Newsroom", "https://www.ftc.gov/news-events/news/press-releases", "technology"],
+      ["ref-congress", "Congress.gov", "https://www.congress.gov/", "politics"],
+      ["ref-white-house", "White House Briefing Room", "https://www.whitehouse.gov/news/", "politics"],
+      ["ref-supreme-court", "Supreme Court Opinions", "https://www.supremecourt.gov/opinions/opinions.aspx", "politics"],
+      ["ref-box-office", "Box Office Mojo", "https://www.boxofficemojo.com/", "entertainment"],
+      ["ref-billboard-charts", "Billboard Charts", "https://www.billboard.com/charts/", "entertainment"],
+      ["ref-cfda", "CFDA", "https://cfda.com/", "fashion"],
     ] as const
   ).map(
     ([slug, name, url, niche]): SeedSource => ({

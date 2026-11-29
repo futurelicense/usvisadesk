@@ -6,7 +6,7 @@ import { NicheForm } from "@/components/forms/NicheForm";
 import { formatTopics } from "@/server/admin";
 import { getNiche, nicheSources } from "@/server/feed";
 
-export const metadata: Metadata = { title: "Niche — Admin" };
+export const metadata: Metadata = { title: "Industry — Admin" };
 export const dynamic = "force-dynamic";
 
 export default async function NichePage({ params }: { params: Promise<{ id: string }> }) {
@@ -20,7 +20,7 @@ export default async function NichePage({ params }: { params: Promise<{ id: stri
       <header className="page-head row">
         <div>
           <p className="muted small">
-            <Link href="/admin/niches">Niches</Link> /
+            <Link href="/admin/niches">Industries</Link> /
           </p>
           <h1>{niche.name}</h1>
           <p className="muted">{niche.status === "archived" ? "Archived: hidden from new workspaces" : "Active"}</p>
@@ -33,7 +33,7 @@ export default async function NichePage({ params }: { params: Promise<{ id: stri
       </header>
 
       <NicheForm
-        initial={{ id: niche.id, name: niche.name, slug: niche.slug, description: niche.description, topics: formatTopics(niche.topics) }}
+        initial={{ id: niche.id, name: niche.name, slug: niche.slug, description: niche.description, topics: formatTopics(niche.topics), settings: niche.settings }}
       />
 
       <h2 className="section-title">Default sources</h2>
@@ -54,7 +54,7 @@ export default async function NichePage({ params }: { params: Promise<{ id: stri
           ))}
         </ul>
       ) : (
-        <p className="empty-state">No sources yet. Open a source and assign it to this niche.</p>
+        <p className="empty-state">No sources yet. Open a source and assign it to this industry.</p>
       )}
     </>
   );

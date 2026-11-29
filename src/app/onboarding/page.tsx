@@ -1,41 +1,50 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { OnboardingForm } from "@/components/forms/OnboardingForm";
+import { OnboardingForm, type IndustryOption } from "@/components/forms/OnboardingForm";
 import { requireUser } from "@/server/auth";
 import { listNiches, nicheSources } from "@/server/feed";
 import { workspaceForUser } from "@/server/workspace";
 import "../platform.css";
+import "../studio/studio.css";
+import "./onboarding.css";
 
 export const metadata: Metadata = { title: "Set up your workspace — USVisa Desk" };
 export const dynamic = "force-dynamic";
+
+const host = (url: string) => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+};
 
 export default async function OnboardingPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   const { next } = await searchParams;
   const user = await requireUser("/onboarding");
   if (await workspaceForUser(user.id)) redirect("/updates");
 
-  const niches = await Promise.all(
+  const industries: IndustryOption[] = await Promise.all(
     (await listNiches()).map(async (n) => ({
       id: n.id,
       name: n.name,
       description: n.description,
+      topics: n.topics.filter((t) => t.keywords.length).map((t) => t.label),
+      settings: n.settings,
       sources: (await nicheSources(n.id)).map((s) => ({
         id: s.id,
         name: s.name,
         tier: s.tier,
         isDefault: s.isDefault,
         reference: s.connector === "reference",
+        host: s.connector === "federal_register" ? "federalregister.gov" : host(s.url),
       })),
     })),
   );
 
   return (
-    <main className="page narrow">
-      <header className="page-head">
-        <h1>Set up your workspace</h1>
-        <p className="muted">Pick the updates you follow and how your posts look.</p>
-      </header>
-      <OnboardingForm niches={niches} next={next} />
+    <main className="onboarding">
+      <OnboardingForm industries={industries} next={next} userName={user.name} />
     </main>
   );
 }

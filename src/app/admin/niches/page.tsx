@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { listNiches, nicheSources } from "@/server/feed";
 
-export const metadata: Metadata = { title: "Niches — Admin" };
+export const metadata: Metadata = { title: "Industries — Admin" };
 export const dynamic = "force-dynamic";
 
 export default async function NichesPage() {
@@ -12,11 +12,11 @@ export default async function NichesPage() {
     <>
       <header className="page-head row">
         <div>
-          <h1>Niches</h1>
-          <p className="muted">Each niche has its own topics and approved sources.</p>
+          <h1>Industries</h1>
+          <p className="muted">Each industry has its own sources, topics, disclaimer, AI audience, and template names.</p>
         </div>
         <Link href="/admin/niches/new" className="button-primary">
-          Add niche
+          Add industry
         </Link>
       </header>
       <ul className="draft-list">

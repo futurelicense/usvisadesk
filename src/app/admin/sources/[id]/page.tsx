@@ -121,8 +121,8 @@ export default async function SourcePage({
         </section>
       ) : null}
 
-      <h2 className="section-title">Niches and filters</h2>
-      <p className="muted">The same feed can serve several niches, each with its own filters. Changes apply immediately.</p>
+      <h2 className="section-title">Industries and filters</h2>
+      <p className="muted">The same feed can serve several industries, each with its own filters. Changes apply immediately.</p>
       {assignments.map((a) => (
         <form key={a.nicheId} action={saveSourceAssignment} className="panel">
           <input type="hidden" name="sourceId" value={source.id} />
@@ -137,7 +137,7 @@ export default async function SourcePage({
               Save filters
             </button>
             <button name="intent" value="remove" className="link-button danger">
-              Remove from this niche
+              Remove from this industry
             </button>
           </div>
         </form>
@@ -145,9 +145,9 @@ export default async function SourcePage({
       {unassigned.length ? (
         <form action={saveSourceAssignment} className="panel">
           <input type="hidden" name="sourceId" value={source.id} />
-          <h3 className="panel-title">Assign to a niche</h3>
+          <h3 className="panel-title">Assign to an industry</h3>
           <label className="field">
-            <span>Niche</span>
+            <span>Industry</span>
             <select name="nicheId">
               {unassigned.map((n) => (
                 <option key={n.id} value={n.id}>
