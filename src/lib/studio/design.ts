@@ -1,5 +1,5 @@
 import { DEFAULT_BRAND, DISCLAIMER, PALETTES } from "./draft";
-import type { AiDraft, Brand, Design, FontId, FormatId, Palette, Reference, TemplateId } from "./types";
+import type { AiDraft, Brand, Design, DesignBackground, DesignImage, FontId, FormatId, Palette, Reference, TemplateId } from "./types";
 
 /**
  * Shared by browser and server. The server never stores a design as sent: it rebuilds it
@@ -83,6 +83,39 @@ function aiDraft(v: unknown): AiDraft | undefined {
   };
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const MAX_IMAGES = 4;
+const clamp = (n: unknown, min: number, max: number, fallback: number) => {
+  const x = Number(n);
+  return Number.isFinite(x) ? Math.min(max, Math.max(min, x)) : fallback;
+};
+
+function background(v: unknown): DesignBackground | undefined {
+  const b = v as Record<string, unknown> | undefined;
+  if (!b || typeof b.assetId !== "string" || !UUID.test(b.assetId)) return undefined;
+  return { assetId: b.assetId, dim: clamp(b.dim, 0, 0.85, 0.35), focusY: clamp(b.focusY, 0, 100, 50) };
+}
+
+function images(v: unknown): DesignImage[] {
+  if (!Array.isArray(v)) return [];
+  return v
+    .filter((i) => i && typeof i.assetId === "string" && UUID.test(i.assetId))
+    .slice(0, MAX_IMAGES)
+    .map((i, n) => ({
+      id: typeof i.id === "string" && /^[a-z0-9-]{1,40}$/i.test(i.id) ? i.id : `img-${n}`,
+      assetId: i.assetId,
+      x: Math.round(clamp(i.x, -2000, 3000, 0)),
+      y: Math.round(clamp(i.y, -2000, 3000, 0)),
+      width: Math.round(clamp(i.width, 40, 2400, 400)),
+      aspect: clamp(i.aspect, 0.05, 20, 1),
+      opacity: clamp(i.opacity, 0.1, 1, 1),
+      front: i.front === true,
+    }));
+}
+
+/** The image a design points at: assets are served to the workspace that owns them. */
+export const assetUrl = (assetId: string) => `/api/assets/${assetId}`;
+
 export function normalizeDesign(v: unknown): Design {
   const d = (v ?? {}) as Record<string, unknown>;
   return {
@@ -103,6 +136,8 @@ export function normalizeDesign(v: unknown): Design {
     disclaimer: typeof d.disclaimer === "string" ? d.disclaimer.slice(0, 400) : DISCLAIMER,
     caption: typeof d.caption === "string" ? d.caption.slice(0, 3000) : undefined,
     ai: aiDraft(d.ai),
+    background: background(d.background),
+    images: images(d.images),
     scale: numberMap(d.scale, 0.4, 2),
     offsets: offsets(d.offsets),
   };
@@ -136,6 +171,9 @@ export function contentFingerprint(design: Design): string {
     design.disclaimer,
     design.caption ?? null,
     design.references.map((r) => r.url),
+    // Pictures change what a post shows, so swapping one needs a fresh check. Moving one doesn't.
+    design.background?.assetId ?? null,
+    design.images.map((i) => i.assetId),
   ]);
   // cyrb53: fast, dependency-free, and identical in the browser and on the server.
   let h1 = 0xdeadbeef;

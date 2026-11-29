@@ -12,7 +12,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { contentFingerprint } from "@/lib/studio/design";
+import { contentFingerprint, MAX_IMAGES } from "@/lib/studio/design";
 import {
   applyAiDraft,
   buildCaption,
@@ -39,6 +39,9 @@ import type {
 } from "@/lib/studio/types";
 import type { UpdateItem } from "@/lib/types";
 import { Canvas, type CanvasInteraction } from "./Canvas";
+import { ImagePrepDialog, type PrepSource } from "./ImagePrepDialog";
+import { ACCEPTED_TYPES } from "@/lib/studio/image-client";
+import type { DesignImage } from "@/lib/studio/types";
 
 type QueueTab = "official" | "news" | "enforcement";
 type SaveState = "idle" | "unsaved" | "saving" | "saved" | "error";
@@ -164,6 +167,15 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
   const [pastedText, setPastedText] = useState("");
   const [thinDraft, setThinDraft] = useState<AiDraft | null>(null);
   const [beforeAi, setBeforeAi] = useState<Design | null>(null);
+  const [selectedImage, setSelectedImage] = useState<string | null>(null);
+  const [prep, setPrep] = useState<{ source: PrepSource; purpose: "background" | "layer"; replace?: string } | null>(null);
+  const imageDrag = useRef<{
+    id: string;
+    mode: "move" | "resize";
+    pointerX: number;
+    pointerY: number;
+    start: DesignImage;
+  } | null>(null);
 
   // Refs used by the save queue, which runs outside React's render cycle.
   const designRef = useRef(design);
@@ -460,11 +472,88 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
         wasSelected: selected === id,
       };
       setSelected(id);
+      setSelectedImage(null);
       event.currentTarget.setPointerCapture(event.pointerId);
     },
+    selectedImage,
+    onImagePointerDown: (id, event) => startImageDrag(id, "move", event),
+    onImageResizeDown: (id, event) => startImageDrag(id, "resize", event),
   };
 
+  // Images ----------------------------------------------------------------------
+
+  function startImageDrag(id: string, mode: "move" | "resize", event: ReactPointerEvent<HTMLElement>) {
+    const image = design?.images.find((i) => i.id === id);
+    if (!image) return;
+    event.stopPropagation();
+    if (editing) (document.activeElement as HTMLElement | null)?.blur();
+    setSelected(null);
+    setSelectedImage(id);
+    imageDrag.current = { id, mode, pointerX: event.clientX, pointerY: event.clientY, start: image };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function updateImage(id: string, patch: Partial<DesignImage>) {
+    setDesign((d) => (d ? { ...d, images: d.images.map((i) => (i.id === id ? { ...i, ...patch } : i)) } : d));
+  }
+
+  function removeImage(id: string) {
+    setDesign((d) => (d ? { ...d, images: d.images.filter((i) => i.id !== id) } : d));
+    setSelectedImage(null);
+  }
+
+  function pickImage(event: ChangeEvent<HTMLInputElement>, purpose: "background" | "layer") {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (file) setPrep({ source: { file }, purpose });
+  }
+
+  function onImageReady(result: { assetId: string; width: number; height: number }) {
+    const job = prep;
+    setPrep(null);
+    if (!job || !design) return;
+    if (job.purpose === "background") {
+      update({ background: { assetId: result.assetId, dim: design.background?.dim ?? 0.35, focusY: design.background?.focusY ?? 50 } });
+      return;
+    }
+    const aspect = result.height / result.width;
+    if (job.replace) {
+      updateImage(job.replace, { assetId: result.assetId, aspect });
+      return;
+    }
+    // New pictures start at 45% of the post's width, centered.
+    const width = Math.round(format.width * 0.45);
+    const image: DesignImage = {
+      id: `img-${Date.now().toString(36)}`,
+      assetId: result.assetId,
+      x: Math.round((format.width - width) / 2),
+      y: Math.round((format.height - width * aspect) / 2),
+      width,
+      aspect,
+      opacity: 1,
+      front: true,
+    };
+    update({ images: [...design.images, image] });
+    setSelected(null);
+    setSelectedImage(image.id);
+  }
+
   function onStagePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+    const img = imageDrag.current;
+    if (img) {
+      const dx = (event.clientX - img.pointerX) / viewScale;
+      const dy = (event.clientY - img.pointerY) / viewScale;
+      if (img.mode === "move") {
+        updateImage(img.id, {
+          // Keep at least a corner of the picture on the post.
+          x: Math.round(Math.max(-img.start.width + 60, Math.min(format.width - 60, img.start.x + dx))),
+          y: Math.round(Math.max(-img.start.width * img.start.aspect + 60, Math.min(format.height - 60, img.start.y + dy))),
+        });
+      } else {
+        updateImage(img.id, { width: Math.round(Math.max(60, Math.min(format.width * 2, img.start.width + dx))) });
+      }
+      return;
+    }
     const drag = dragRef.current;
     if (!drag || !design || !isDraggable(drag.id)) return;
     const dx = (event.clientX - drag.pointerX) / viewScale;
@@ -484,6 +573,7 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
   }
 
   function onStagePointerUp() {
+    imageDrag.current = null;
     const drag = dragRef.current;
     dragRef.current = null;
     // A second click on a selected element edits its text.
@@ -503,8 +593,23 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
       if (event.key === "Escape") (document.activeElement as HTMLElement | null)?.blur();
       return;
     }
-    if (!selected) return;
     const step = event.shiftKey ? 20 : 4;
+    if (selectedImage && design) {
+      const image = design.images.find((i) => i.id === selectedImage);
+      if (!image) return;
+      if (event.key === "Delete" || event.key === "Backspace") {
+        event.preventDefault();
+        removeImage(image.id);
+        return;
+      }
+      const delta: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
+      const d = delta[event.key];
+      if (!d) return;
+      event.preventDefault();
+      updateImage(image.id, { x: image.x + d[0], y: image.y + d[1] });
+      return;
+    }
+    if (!selected) return;
     const moves: Record<string, [number, number]> = {
       ArrowLeft: [-step, 0],
       ArrowRight: [step, 0],
@@ -614,6 +719,7 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
     if (!node || !design || !canExport) return;
     setExporting(true);
     setSelected(null);
+    setSelectedImage(null);
     setEditing(null);
     setNotice(null);
     try {
@@ -754,14 +860,20 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
                   onPointerMove={onStagePointerMove}
                   onPointerUp={onStagePointerUp}
                   onPointerDown={() => {
-                    if (!dragRef.current) setSelected(null);
+                    if (!dragRef.current && !imageDrag.current) {
+                      setSelected(null);
+                      setSelectedImage(null);
+                    }
                   }}
                   onKeyDown={onStageKeyDown}
                 >
                   <ScaledCanvas design={design} item={item} brand={brand} width={viewWidth} stageRef={stageRef} interaction={interaction} />
                 </div>
               </div>
-              <p className="stage-hint">Drag to move. Click a selected element to edit its text. Arrow keys nudge it.</p>
+              <p className="stage-hint">
+                Drag to move. Click a selected element to edit its text. Arrow keys nudge it.
+                {selectedImage ? " Drag the round handle to resize; Delete removes the picture." : ""}
+              </p>
               {contrastRatio(design.palette.background, design.palette.ink) < 4.5 ? (
                 <p className="stage-warning" role="alert">
                   The text color is hard to read on this background. Try a stronger contrast.
@@ -962,6 +1074,133 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
             </section>
 
             <section>
+              <h2>Images</h2>
+              <div className="field">
+                <span>Background photo</span>
+                {design.background ? (
+                  <>
+                    <label className="field">
+                      <span>Darken for readable text: {Math.round(design.background.dim * 100)}%</span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={0.85}
+                        step={0.05}
+                        value={design.background.dim}
+                        onChange={(e) => update({ background: { ...design.background!, dim: Number(e.target.value) } })}
+                      />
+                    </label>
+                    <label className="field">
+                      <span>Photo position</span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={design.background.focusY}
+                        aria-label="Photo position, top to bottom"
+                        onChange={(e) => update({ background: { ...design.background!, focusY: Number(e.target.value) } })}
+                      />
+                    </label>
+                    <div className="button-row">
+                      <label className="ghost file-button">
+                        Replace
+                        <input type="file" accept={ACCEPTED_TYPES.join(",")} onChange={(e) => pickImage(e, "background")} />
+                      </label>
+                      <button type="button" className="ghost" onClick={() => update({ background: undefined })}>
+                        Remove
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <label className="ghost file-button">
+                    Add background photo
+                    <input type="file" accept={ACCEPTED_TYPES.join(",")} onChange={(e) => pickImage(e, "background")} />
+                  </label>
+                )}
+              </div>
+
+              <div className="field">
+                <span>Pictures on the post</span>
+                {design.images.length ? (
+                  <ul className="image-list">
+                    {design.images.map((img, n) => (
+                      <li key={img.id} className={selectedImage === img.id ? "active" : undefined}>
+                        <button
+                          type="button"
+                          className="image-thumb"
+                          aria-label={`Select picture ${n + 1}`}
+                          aria-pressed={selectedImage === img.id}
+                          onClick={() => {
+                            setSelected(null);
+                            setSelectedImage(img.id);
+                          }}
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element -- workspace image */}
+                          <img src={`/api/assets/${img.assetId}`} alt="" />
+                        </button>
+                        <span>Picture {n + 1}</span>
+                        <button type="button" className="ghost small" onClick={() => removeImage(img.id)} aria-label={`Remove picture ${n + 1}`}>
+                          Remove
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                {design.images.length < MAX_IMAGES ? (
+                  <label className="ghost file-button">
+                    Add picture
+                    <input type="file" accept={ACCEPTED_TYPES.join(",")} onChange={(e) => pickImage(e, "layer")} />
+                  </label>
+                ) : (
+                  <p className="panel-note">Up to {MAX_IMAGES} pictures per post.</p>
+                )}
+                <p className="panel-note">PNG, JPEG, or WebP. You can remove a picture&apos;s background before adding it.</p>
+              </div>
+
+              {(() => {
+                const img = design.images.find((i) => i.id === selectedImage);
+                if (!img) return null;
+                return (
+                  <div className="image-settings">
+                    <label className="field">
+                      <span>Size</span>
+                      <input
+                        type="range"
+                        min={60}
+                        max={format.width * 1.5}
+                        value={img.width}
+                        onChange={(e) => updateImage(img.id, { width: Number(e.target.value) })}
+                      />
+                    </label>
+                    <label className="field">
+                      <span>Opacity: {Math.round(img.opacity * 100)}%</span>
+                      <input
+                        type="range"
+                        min={0.1}
+                        max={1}
+                        step={0.05}
+                        value={img.opacity}
+                        onChange={(e) => updateImage(img.id, { opacity: Number(e.target.value) })}
+                      />
+                    </label>
+                    <div className="button-row">
+                      <button type="button" className="ghost" onClick={() => updateImage(img.id, { front: !img.front })}>
+                        {img.front ? "Send behind text" : "Bring in front of text"}
+                      </button>
+                      <button
+                        type="button"
+                        className="ghost"
+                        onClick={() => setPrep({ source: { url: `/api/assets/${img.assetId}` }, purpose: "layer", replace: img.id })}
+                      >
+                        Remove background
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
+            </section>
+
+            <section>
               <h2>Text</h2>
               {textFields.map(({ id, rows }) => (
                 <label key={id} className="field">
@@ -1107,6 +1346,9 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
           </aside>
         ) : null}
       </div>
+      {prep ? (
+        <ImagePrepDialog source={prep.source} purpose={prep.purpose} onDone={onImageReady} onCancel={() => setPrep(null)} />
+      ) : null}
     </main>
   );
 }

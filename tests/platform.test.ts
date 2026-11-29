@@ -7,6 +7,7 @@ import { after, before, describe, test } from "node:test";
 import { contentFingerprint, normalizeDesign } from "../src/lib/studio/design";
 import { createDraft as newDesign, createOriginalDraft, DEFAULT_BRAND } from "../src/lib/studio/draft";
 import { createSource, previewSource, readSourceForm, saveAssignment, setSourceStatus } from "../src/server/admin";
+import { getAsset, saveAsset, sniffImageType } from "../src/server/assets";
 import { sql } from "../src/server/db";
 import { getNicheBySlug, nicheFeed, staleSources } from "../src/server/feed";
 import { refreshSource, runDueSources } from "../src/server/ingest/scheduler";
@@ -275,5 +276,57 @@ describe("migration", () => {
       assert.ok(slugs.includes(slug), slug);
     }
     assert.equal(rows.filter((r) => r.connector === "reference").length, 4, "four pinned official links");
+  });
+});
+
+describe("studio images", () => {
+  // The smallest valid PNG: a 1x1 transparent pixel.
+  const PNG = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+    "base64",
+  );
+
+  test("only real images are accepted, by their content rather than their name", () => {
+    assert.equal(sniffImageType(PNG), "image/png");
+    assert.equal(sniffImageType(new TextEncoder().encode("<svg onload=alert(1)>")), null);
+    assert.equal(sniffImageType(new Uint8Array([0xff, 0xd8, 0xff, 0xe0])), "image/jpeg");
+  });
+
+  test("images are private to their workspace, and drafts can't point at another workspace's images", async () => {
+    const owner = await makeMember("img-owner@example.com");
+    const other = await makeMember("img-other@example.com");
+    const mine = await saveAsset(owner, { bytes: PNG, mime: "image/png", width: 1, height: 1 });
+    const theirs = await saveAsset(other, { bytes: PNG, mime: "image/png", width: 1, height: 1 });
+
+    assert.ok(await getAsset(owner.workspace.id, mine));
+    assert.equal(await getAsset(other.workspace.id, mine), null, "another workspace can't fetch it");
+    assert.equal(await getAsset(owner.workspace.id, "not-a-uuid"), null);
+
+    const layer = (assetId: string, id: string) => ({ id, assetId, x: 10, y: 20, width: 300, aspect: 1, opacity: 1, front: true });
+    const design = {
+      ...createOriginalDraft(DEFAULT_BRAND),
+      headline: "With pictures",
+      background: { assetId: theirs, dim: 0.4, focusY: 30 },
+      images: [layer(mine, "a"), layer(theirs, "b")],
+    };
+    const draft = await createDraft(owner, design);
+    assert.equal(draft.design.background, undefined, "a background from another workspace is dropped");
+    assert.deepEqual(draft.design.images.map((i) => i.assetId), [mine], "only this workspace's pictures are kept");
+
+    const saved = await saveDraft(owner, draft.id, { ...draft.design, background: { assetId: mine, dim: 0.5, focusY: 50 } });
+    assert.equal(saved?.design.background?.assetId, mine);
+    const reopened = await getDraft(owner.workspace.id, draft.id);
+    assert.deepEqual(reopened?.design.images[0], layer(mine, "a"));
+  });
+
+  test("swapping a picture needs a fresh check, but moving it doesn't", async () => {
+    const m = await makeMember("img-verify@example.com");
+    const a = await saveAsset(m, { bytes: PNG, mime: "image/png", width: 1, height: 1 });
+    const b = await saveAsset(m, { bytes: PNG, mime: "image/png", width: 1, height: 1 });
+    const base = normalizeDesign({ ...createOriginalDraft(DEFAULT_BRAND), headline: "x", images: [{ id: "p", assetId: a, x: 0, y: 0, width: 200, aspect: 1, opacity: 1, front: true }] });
+    const moved = normalizeDesign({ ...base, images: [{ ...base.images[0], x: 300 }] });
+    const swapped = normalizeDesign({ ...base, images: [{ ...base.images[0], assetId: b }] });
+    assert.equal(contentFingerprint(moved), contentFingerprint(base));
+    assert.notEqual(contentFingerprint(swapped), contentFingerprint(base));
   });
 });

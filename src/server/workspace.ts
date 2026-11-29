@@ -4,6 +4,7 @@ import { normalizeBrand, normalizeDesign } from "@/lib/studio/design";
 import { DEFAULT_BRAND } from "@/lib/studio/draft";
 import type { Brand, Design } from "@/lib/studio/types";
 import { getCurrentUser, requireUser, type User } from "./auth";
+import { ownedAssetIds } from "./assets";
 import { jsonb, sql } from "./db";
 import { getNiche, nicheSources, type Niche } from "./feed";
 
@@ -207,6 +208,18 @@ export async function latestDraftForUpdate(workspaceId: string, updateId: string
   return row ? toDraft(row) : null;
 }
 
+/** Drops images the workspace doesn't own, so a draft can't point at another workspace's files. */
+async function withOwnedImages(ctx: WorkspaceContext, design: Design): Promise<Design> {
+  const ids = [design.background?.assetId, ...design.images.map((i) => i.assetId)].filter((x): x is string => Boolean(x));
+  if (!ids.length) return design;
+  const owned = await ownedAssetIds(ctx.workspace.id, ids);
+  return {
+    ...design,
+    background: design.background && owned.has(design.background.assetId) ? design.background : undefined,
+    images: design.images.filter((i) => owned.has(i.assetId)),
+  };
+}
+
 /** An industry with a disclaimer requires it: an emptied one is put back. */
 function withRequiredDisclaimer(ctx: WorkspaceContext, design: Design): Design {
   const required = ctx.niche.settings.disclaimer;
@@ -214,7 +227,7 @@ function withRequiredDisclaimer(ctx: WorkspaceContext, design: Design): Design {
 }
 
 export async function createDraft(ctx: WorkspaceContext, input: unknown): Promise<DraftRecord> {
-  const design = withRequiredDisclaimer(ctx, normalizeDesign(input));
+  const design = await withOwnedImages(ctx, withRequiredDisclaimer(ctx, normalizeDesign(input)));
   let updateId: string | null = null;
   if (design.origin === "update") {
     const [u] = await sql<{ id: string }[]>`select id from updates where id = ${design.itemId}`;
@@ -236,7 +249,7 @@ export class DraftError extends Error {}
 export async function saveDraft(ctx: WorkspaceContext, draftId: string, input: unknown): Promise<DraftRecord | null> {
   const existing = await getDraft(ctx.workspace.id, draftId);
   if (!existing) return null;
-  const design = withRequiredDisclaimer(ctx, normalizeDesign(input));
+  const design = await withOwnedImages(ctx, withRequiredDisclaimer(ctx, normalizeDesign(input)));
   design.origin = existing.origin;
   design.itemId = existing.updateId ?? "";
   const [row] = await sql<DraftRow[]>`

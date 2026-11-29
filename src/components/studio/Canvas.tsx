@@ -17,7 +17,8 @@ import {
   sourceLine,
   TEMPLATES,
 } from "@/lib/studio/draft";
-import type { Brand, Design, ElementId } from "@/lib/studio/types";
+import { assetUrl } from "@/lib/studio/design";
+import type { Brand, Design, DesignImage, ElementId } from "@/lib/studio/types";
 import type { UpdateItem } from "@/lib/types";
 
 const FONTS: Record<Design["font"], { display: string; text: string }> = {
@@ -57,6 +58,9 @@ export interface CanvasInteraction {
   editing: ElementId | null;
   onPointerDown: (id: ElementId, event: ReactPointerEvent<HTMLElement>) => void;
   onCommitText: (id: ElementId, text: string) => void;
+  selectedImage?: string | null;
+  onImagePointerDown?: (id: string, event: ReactPointerEvent<HTMLElement>) => void;
+  onImageResizeDown?: (id: string, event: ReactPointerEvent<HTMLElement>) => void;
 }
 
 interface CanvasProps {
@@ -135,6 +139,40 @@ export function Canvas({ design, item, brand, stageRef, interaction }: CanvasPro
   const hasStat = Boolean(design.stat.trim());
   const brandLine = brand.handle || brand.name;
 
+  function layer(image: DesignImage) {
+    const selected = interaction?.selectedImage === image.id;
+    return (
+      <div
+        key={image.id}
+        data-image={image.id}
+        className={`canvas-img${selected ? " canvas-img-selected" : ""}${interaction ? " el-draggable" : ""}`}
+        style={{
+          left: image.x,
+          top: image.y,
+          width: image.width,
+          height: Math.round(image.width * image.aspect),
+          opacity: image.opacity,
+          zIndex: image.front ? 3 : 1,
+        }}
+        onPointerDown={interaction?.onImagePointerDown ? (e) => interaction.onImagePointerDown!(image.id, e) : undefined}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element -- workspace image served by our own route */}
+        <img src={assetUrl(image.assetId)} alt="" draggable={false} />
+        {selected && interaction?.onImageResizeDown ? (
+          <span
+            className="canvas-img-handle"
+            data-export-ignore="true"
+            aria-hidden
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              interaction.onImageResizeDown!(image.id, e);
+            }}
+          />
+        ) : null}
+      </div>
+    );
+  }
+
   return (
     <div
       ref={stageRef}
@@ -153,6 +191,21 @@ export function Canvas({ design, item, brand, stageRef, interaction }: CanvasPro
         } as CSSProperties
       }
     >
+      {design.background ? (
+        <>
+          {/* eslint-disable-next-line @next/next/no-img-element -- workspace image served by our own route */}
+          <img
+            className="canvas-bg"
+            src={assetUrl(design.background.assetId)}
+            alt=""
+            draggable={false}
+            style={{ objectPosition: `50% ${design.background.focusY}%` }}
+          />
+          <div className="canvas-dim" style={{ background: design.palette.background, opacity: design.background.dim }} />
+        </>
+      ) : null}
+      {design.images.map(layer)}
+
       <div className="canvas-top">
         {part("badge", design.badge, "el-badge", 30)}
         {/* eslint-disable-next-line @next/next/no-img-element -- user-uploaded data URL */}

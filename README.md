@@ -85,6 +85,17 @@ These can run together safely. `npm run ingest` runs one pass from the command l
 - The PNG download and caption copy unlock only after the editor confirms the content was checked. The confirmation is stored against a fingerprint of the words and source, so any content or source change locks them again. Colors and layout don't.
 - Manual creation and export work with AI drafting off.
 
+### Images
+
+Posts can have a background photo, with a darkening slider so text stays readable, and up to four pictures that can be dragged, resized, layered behind or in front of the text, and faded.
+
+- **Uploads** are resized to at most 2000 px and encoded as WebP in the browser, then stored in the `assets` table (migration 004). They're served only to members of the workspace that owns them. Saving a draft drops any image another workspace owns.
+- **Remove solid background** clears a plain white or colored background instantly. It spreads from the edges, so matching colors inside the subject are kept.
+- **AI cutout** runs in the browser with [Transformers.js](https://huggingface.co/docs/transformers.js), so images aren't sent anywhere. Models download from Hugging Face on first use and stay cached:
+  - People: MODNet, about 7 MB (Apache 2.0).
+  - Products: BiRefNet lite on WebGPU, about 115 MB (MIT). Without WebGPU, it falls back to ormbg on the CPU, about 44 MB (Apache 2.0).
+- Replacing a picture needs a fresh accuracy check; moving or resizing one doesn't.
+
 ### AI drafting
 
 AI drafting uses Claude and needs `ANTHROPIC_API_KEY` on the server. It only uses facts from the source or the editor's notes.

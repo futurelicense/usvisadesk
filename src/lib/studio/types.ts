@@ -67,6 +67,30 @@ export interface AiDraft {
   source?: AiSource;
 }
 
+/** A full-bleed photo behind the post. */
+export interface DesignBackground {
+  assetId: string;
+  /** 0 to 0.85: how much the background color is laid over the photo, so text stays readable. */
+  dim: number;
+  /** 0 to 100: which part of the photo stays in view vertically (50 is the middle). */
+  focusY: number;
+}
+
+/** A picture placed on the post, such as a product cutout or a headshot. */
+export interface DesignImage {
+  id: string;
+  assetId: string;
+  /** Top-left corner and width, in canvas pixels. Height follows the image's shape. */
+  x: number;
+  y: number;
+  width: number;
+  /** Height divided by width. */
+  aspect: number;
+  opacity: number;
+  /** In front of the text, or behind it. */
+  front: boolean;
+}
+
 export interface Design {
   /** The update this post is about; empty for an original post. */
   itemId: string;
@@ -90,6 +114,8 @@ export interface Design {
   caption?: string;
   /** Checks to show the reviewer for the AI draft this design came from. */
   ai?: AiDraft;
+  background?: DesignBackground;
+  images: DesignImage[];
   /** Size multiplier and drag offset per element, in canvas pixels. */
   scale: Partial<Record<ElementId, number>>;
   offsets: Partial<Record<ElementId, Offset>>;

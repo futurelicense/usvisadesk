@@ -126,6 +126,7 @@ export function createDraft(
     headline: item.title,
     body: cleanBody(item.summary),
     disclaimer: industry ? industry.disclaimer : DISCLAIMER,
+    images: [],
     scale: {},
     offsets: {},
   };
@@ -148,6 +149,7 @@ export function createOriginalDraft(brand: Brand, industry?: IndustrySettings): 
     headline: "",
     body: "",
     disclaimer: industry ? industry.disclaimer : DISCLAIMER,
+    images: [],
     scale: {},
     offsets: {},
   };
