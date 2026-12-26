@@ -61,7 +61,7 @@ export async function endSession(): Promise<void> {
   store.delete(SESSION_COOKIE);
 }
 
-function adminEmails(): Set<string> {
+export function reservedAdminEmails(): Set<string> {
   return new Set((process.env.PLATFORM_ADMIN_EMAILS ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean));
 }
 
@@ -78,7 +78,7 @@ export const getCurrentUser = cache(async (): Promise<User | null> => {
     id: row.id,
     email: row.email,
     name: row.name,
-    isPlatformAdmin: row.is_platform_admin || adminEmails().has(row.email),
+    isPlatformAdmin: row.is_platform_admin,
   };
 });
 

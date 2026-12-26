@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { AuthFrame } from "@/components/forms/AuthFrame";
 import { OnboardingForm, type IndustryOption } from "@/components/forms/OnboardingForm";
 import { requireUser } from "@/server/auth";
 import { listNiches, nicheSources } from "@/server/feed";
@@ -8,7 +9,7 @@ import "../platform.css";
 import "../studio/studio.css";
 import "./onboarding.css";
 
-export const metadata: Metadata = { title: "Set up your workspace — USVisa Desk" };
+export const metadata: Metadata = { title: "Set up your desk" };
 export const dynamic = "force-dynamic";
 
 const host = (url: string) => {
@@ -43,8 +44,10 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
   );
 
   return (
-    <main className="onboarding">
-      <OnboardingForm industries={industries} next={next} userName={user.name} />
-    </main>
+    <AuthFrame aside={<span className="a-home s-mono">Setup · about a minute</span>}>
+      <div className="onboarding">
+        <OnboardingForm industries={industries} next={next} userName={user.name} />
+      </div>
+    </AuthFrame>
   );
 }

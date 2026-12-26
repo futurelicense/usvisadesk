@@ -33,13 +33,14 @@ const RETRY_MINUTES = 15;
  * Claims a source for one refresh. The single UPDATE is atomic, so when two workers race
  * only one gets the row back; the other skips it. That is what prevents overlapping fetches.
  */
-async function claim(sourceId: string): Promise<SourceRow | null> {
+async function claim(sourceId: string, dueOnly: boolean): Promise<SourceRow | null> {
   const [row] = await sql<SourceRow[]>`
     update sources
        set locked_until = now() + make_interval(mins => ${LEASE_MINUTES}),
            last_attempt_at = now()
      where id = ${sourceId}
        and status = 'active'
+       and (not ${dueOnly} or next_run_at is null or next_run_at <= now())
        and connector <> 'reference'
        and (locked_until is null or locked_until < now())
     returning id, slug, name, connector, url, tier, config, refresh_minutes`;
@@ -72,8 +73,8 @@ async function store(sourceId: string, items: FetchedItem[]): Promise<{ newItems
 }
 
 /** Refreshes one source if no other run holds it. */
-export async function refreshSource(sourceId: string, trigger: RunTrigger): Promise<RunResult> {
-  const source = await claim(sourceId);
+export async function refreshSource(sourceId: string, trigger: RunTrigger, options: { dueOnly?: boolean } = {}): Promise<RunResult> {
+  const source = await claim(sourceId, options.dueOnly ?? trigger === "schedule");
   if (!source) return { sourceId, slug: "", status: "skipped", fetched: 0, newItems: 0 };
 
   const [run] = await sql<{ id: number }[]>`
@@ -122,6 +123,6 @@ export async function runDueSources(trigger: RunTrigger = "schedule", options: {
        and (${options.all ?? false} or next_run_at is null or next_run_at <= now())
      order by next_run_at nulls first, name`;
   const results: RunResult[] = [];
-  for (const { id } of due) results.push(await refreshSource(id, trigger));
+  for (const { id } of due) results.push(await refreshSource(id, trigger, { dueOnly: !options.all }));
   return results;
 }

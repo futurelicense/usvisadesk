@@ -3,6 +3,11 @@
  * Uses the database in PGDATABASE (default usvisadesk_test) and resets it first.
  */
 import assert from "node:assert/strict";
+import { reserveAiDraft, releaseAiDraft } from "../src/server/ai-usage";
+import { AssetLimitError, cleanupUnusedAssets } from "../src/server/assets";
+import { reservedAdminEmails } from "../src/server/auth";
+import { DEFAULT_INDUSTRY_SETTINGS } from "../src/lib/industry";
+import { draftKey } from "../src/lib/studio/ai-draft-store";
 import { after, before, describe, test } from "node:test";
 import { contentFingerprint, normalizeDesign } from "../src/lib/studio/design";
 import { createDraft as newDesign, createOriginalDraft, DEFAULT_BRAND } from "../src/lib/studio/draft";
@@ -328,5 +333,87 @@ describe("studio images", () => {
     const swapped = normalizeDesign({ ...base, images: [{ ...base.images[0], assetId: b }] });
     assert.equal(contentFingerprint(moved), contentFingerprint(base));
     assert.notEqual(contentFingerprint(swapped), contentFingerprint(base));
+  });
+});
+
+
+describe("review regressions", () => {
+  test("a stale scheduler candidate is skipped after another worker refreshed it", async () => {
+    const before = feed.requests();
+    await sql`update sources set next_run_at = now() - interval '1 minute' where id = ${sourceId}`;
+    assert.equal((await refreshSource(sourceId, "schedule")).status, "success");
+    assert.equal((await refreshSource(sourceId, "schedule")).status, "skipped");
+    assert.equal(feed.requests() - before, 1);
+    assert.equal((await refreshSource(sourceId, "manual")).status, "success", "manual refresh bypasses schedule");
+  });
+
+  test("concurrent AI jobs reserve quota atomically and deduplicate across processes", async () => {
+    const ctx = await makeMember("quota@example.com");
+    const old = process.env.AI_DRAFTS_PER_WORKSPACE_PER_DAY;
+    const hourly = process.env.AI_DRAFT_HOURLY_LIMIT;
+    process.env.AI_DRAFTS_PER_WORKSPACE_PER_DAY = "1";
+    process.env.AI_DRAFT_HOURLY_LIMIT = "1000";
+    try {
+      const results = await Promise.allSettled([reserveAiDraft(ctx, "quota-a"), reserveAiDraft(ctx, "quota-b")]);
+      assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
+      assert.equal(results.filter((r) => r.status === "rejected").length, 1);
+      const [usage] = await sql`select count(*)::int as n from ai_usage where workspace_id = ${ctx.workspace.id}`;
+      assert.equal(usage.n, 1);
+      process.env.AI_DRAFTS_PER_WORKSPACE_PER_DAY = "10";
+      const duplicate = await Promise.allSettled([reserveAiDraft(ctx, "same-key"), reserveAiDraft(ctx, "same-key")]);
+      assert.equal(duplicate.filter((r) => r.status === "fulfilled").length, 1);
+      assert.equal(duplicate.filter((r) => r.status === "rejected").length, 1);
+      const reservation = duplicate.find((r) => r.status === "fulfilled");
+      assert.ok(reservation && reservation.status === "fulfilled" && "token" in reservation.value);
+      if (reservation.status === "fulfilled" && "token" in reservation.value) await releaseAiDraft("same-key", reservation.value.token);
+      await sql`insert into ai_drafts (key, draft) values ('cached-key', '{"headline":"saved"}'::jsonb)`;
+      process.env.AI_DRAFTS_PER_WORKSPACE_PER_DAY = "0";
+      assert.ok("cached" in await reserveAiDraft(ctx, "cached-key"), "cached drafts cost no quota");
+      process.env.AI_DRAFT_HOURLY_LIMIT = "0";
+      process.env.AI_DRAFTS_PER_WORKSPACE_PER_DAY = "100";
+      await assert.rejects(reserveAiDraft(ctx, "global-limit"), /hourly/);
+    } finally {
+      if (old === undefined) delete process.env.AI_DRAFTS_PER_WORKSPACE_PER_DAY; else process.env.AI_DRAFTS_PER_WORKSPACE_PER_DAY = old;
+      if (hourly === undefined) delete process.env.AI_DRAFT_HOURLY_LIMIT; else process.env.AI_DRAFT_HOURLY_LIMIT = hourly;
+    }
+  });
+
+  test("industry guidance changes invalidate saved AI keys", () => {
+    const subject = { title: "Update", publisher: "Agency", kind: "update" };
+    const a = draftKey(JSON.stringify(subject), "source", { ...DEFAULT_INDUSTRY_SETTINGS, aiGuidance: "Be neutral" });
+    const b = draftKey(JSON.stringify(subject), "source", { ...DEFAULT_INDUSTRY_SETTINGS, aiGuidance: "Use new guidance" });
+    assert.notEqual(a, b);
+  });
+
+  test("image quotas are atomic, cleanup keeps referenced assets and recent uploads", async () => {
+    const ctx = await makeMember("assets@example.com");
+    const input = { bytes: new Uint8Array([137, 80, 78, 71]), mime: "image/png" as const, width: 10, height: 10 };
+    const kept = await saveAsset(ctx, input);
+    const unused = await saveAsset(ctx, input);
+    const recent = await saveAsset(ctx, input);
+    const design = { ...createOriginalDraft({ ...DEFAULT_BRAND }), background: { assetId: kept, dim: 0.3, focusY: 50 } };
+    await createDraft(ctx, design);
+    await sql`update assets set created_at = now() - interval '8 days' where id = any(${[kept, unused]}::uuid[])`;
+    await cleanupUnusedAssets(ctx.workspace.id);
+    const remaining = await sql<{ id: string }[]>`select id from assets where workspace_id = ${ctx.workspace.id}`;
+    assert.deepEqual(remaining.map((r) => r.id).sort(), [kept, recent].sort());
+    await sql`insert into assets (workspace_id, mime, bytes, width, height)
+      select ${ctx.workspace.id}, 'image/png', decode('89504e47', 'hex'), 1, 1 from generate_series(1, 58)`;
+    const uploads = await Promise.allSettled([saveAsset(ctx, input), saveAsset(ctx, input)]);
+    assert.equal(uploads.filter((r) => r.status === "fulfilled").length, 1);
+    assert.equal(uploads.filter((r) => r.status === "rejected").length, 1);
+    // Fill storage with one old row so the storage ceiling is checked independently of rate.
+    await sql`update assets set bytes = decode(repeat('00', 100000000), 'hex'), created_at = now() - interval '2 hours' where id = ${kept}`;
+    await assert.rejects(saveAsset(ctx, input), AssetLimitError);
+  });
+
+  test("admin allowlist remains a registration reservation, not a user privilege", () => {
+    const previous = process.env.PLATFORM_ADMIN_EMAILS;
+    try {
+      process.env.PLATFORM_ADMIN_EMAILS = " ADMIN@example.com ";
+      assert.equal(reservedAdminEmails().has("admin@example.com"), true);
+    } finally {
+      if (previous === undefined) delete process.env.PLATFORM_ADMIN_EMAILS; else process.env.PLATFORM_ADMIN_EMAILS = previous;
+    }
   });
 });

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { isSameOrigin } from "@/lib/request";
-import { MAX_ASSET_BYTES, saveAsset, sniffImageType } from "@/server/assets";
+import { AssetLimitError, cleanupUnusedAssets, MAX_ASSET_BYTES, saveAsset, sniffImageType } from "@/server/assets";
+import { paywalled } from "@/server/billing";
 import { apiWorkspace } from "@/server/workspace";
 
 export const dynamic = "force-dynamic";
@@ -13,6 +14,8 @@ export async function POST(request: Request) {
   if (!isSameOrigin(request)) return NextResponse.json({ error: "Not allowed." }, { status: 403 });
   const ctx = await apiWorkspace();
   if (!ctx) return NextResponse.json({ error: "Sign in to upload images." }, { status: 401 });
+  const blocked = await paywalled(ctx);
+  if (blocked) return blocked;
 
   const length = Number(request.headers.get("content-length") ?? 0);
   if (length > MAX_ASSET_BYTES) return NextResponse.json({ error: "That image is too large." }, { status: 413 });
@@ -27,6 +30,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Missing image size." }, { status: 400 });
   }
 
-  const id = await saveAsset(ctx, { bytes, mime, width, height });
-  return NextResponse.json({ id, url: `/api/assets/${id}`, width, height }, { status: 201 });
+  await cleanupUnusedAssets(ctx.workspace.id);
+  try {
+    const id = await saveAsset(ctx, { bytes, mime, width, height });
+    return NextResponse.json({ id, url: `/api/assets/${id}`, width, height }, { status: 201 });
+  } catch (error) {
+    if (error instanceof AssetLimitError) return NextResponse.json({ error: error.message }, { status: 429 });
+    throw error;
+  }
 }

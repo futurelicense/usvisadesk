@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { isSameOrigin } from "@/lib/request";
+import { paywalled } from "@/server/billing";
 import { apiWorkspace, deleteDraft, getDraft, saveDraft } from "@/server/workspace";
 
 export const dynamic = "force-dynamic";
@@ -21,6 +22,8 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   if (!isSameOrigin(request)) return NextResponse.json({ error: "Not allowed." }, { status: 403 });
   const ctx = await apiWorkspace();
   if (!ctx) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
+  const blocked = await paywalled(ctx);
+  if (blocked) return blocked;
   const text = await request.text();
   if (text.length > MAX_BODY) return NextResponse.json({ error: "That draft is too large." }, { status: 413 });
   let body: { design?: unknown };

@@ -1,30 +1,17 @@
-import Link from "next/link";
-import { AppNav } from "@/components/AppNav";
+import { AppShell, type ShellLink } from "@/components/shell/AppShell";
 import { requireAdmin } from "@/server/auth";
 import "../platform.css";
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
-  await requireAdmin();
+  const user = await requireAdmin();
+  const links: ShellLink[] = [
+    { href: "/admin", label: "Sources", icon: "rss" },
+    { href: "/admin/niches", label: "Industries", icon: "admin" },
+    { href: "/updates", label: "Back to Today", icon: "today" },
+  ];
   return (
-    <div className="app">
-      <header className="app-bar">
-        <div className="app-brand">
-          <Link href="/admin" className="app-logo">
-            USVisa<span>Desk</span>
-          </Link>
-          <span className="app-workspace">Platform admin</span>
-        </div>
-        <AppNav
-          label="Admin"
-          context="Platform admin"
-          links={[
-            { href: "/admin", label: "Sources" },
-            { href: "/admin/niches", label: "Industries" },
-            { href: "/updates", label: "Back to workspace" },
-          ]}
-        />
-      </header>
-      <main className="page wide">{children}</main>
-    </div>
+    <AppShell links={links} user={{ name: user.name, email: user.email }} context="Platform admin" showMake={false}>
+      <main className="s-page page wide">{children}</main>
+    </AppShell>
   );
 }

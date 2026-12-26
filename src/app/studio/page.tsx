@@ -3,13 +3,13 @@ import type { StudioStart } from "@/components/studio/Studio";
 import Studio from "@/components/studio/StudioLoader";
 import { isAiConfigured } from "@/lib/studio/ai-draft";
 import { getStoredUpdate, nicheFeed } from "@/server/feed";
-import { followedSourceIds, getDraft, latestDraftForUpdate, listDrafts, requireWorkspace } from "@/server/workspace";
+import { followedSourceIds, getDraft, laneFor, latestDraftForUpdate, listDrafts, requireWorkspace } from "@/server/workspace";
 import "./studio.css";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Studio — USVisa Desk",
+  title: "Studio",
   description: "Turn updates into branded social graphics, or create an original post.",
 };
 
@@ -18,20 +18,22 @@ const pickParam = (v: string | string[] | undefined) => (typeof v === "string" ?
 export default async function StudioPage({
   searchParams,
 }: {
-  searchParams: Promise<{ item?: string | string[]; update?: string | string[]; draft?: string | string[]; new?: string | string[] }>;
+  searchParams: Promise<{ item?: string | string[]; update?: string | string[]; draft?: string | string[]; new?: string | string[]; lane?: string | string[] }>;
 }) {
   const params = await searchParams;
   // "item" is the link format the original immigration feed used; it still works.
   const updateId = pickParam(params.update) ?? pickParam(params.item);
   const draftParam = pickParam(params.draft);
   const query = new URLSearchParams(
-    Object.entries({ update: updateId, draft: draftParam, new: pickParam(params.new) }).filter(([, v]) => v) as [string, string][],
+    Object.entries({ update: updateId, draft: draftParam, new: pickParam(params.new), lane: pickParam(params.lane) }).filter(([, v]) => v) as [string, string][],
   ).toString();
   const ctx = await requireWorkspace(`/studio${query ? `?${query}` : ""}`);
 
+  // Updates come from the chosen lane, and posts follow that industry's rules.
+  const lane = laneFor(ctx, pickParam(params.lane));
   const followed = await followedSourceIds(ctx.workspace.id);
   const [items, drafts] = await Promise.all([
-    nicheFeed(ctx.niche, { sourceIds: followed, limit: 150 }),
+    nicheFeed(lane, { sourceIds: followed, limit: 150 }),
     listDrafts(ctx.workspace.id),
   ]);
   const draftsByUpdate: Record<string, string> = {};
@@ -41,11 +43,11 @@ export default async function StudioPage({
   if (draftParam) {
     const draft = await getDraft(ctx.workspace.id, draftParam);
     if (draft) {
-      const item = draft.updateId ? await getStoredUpdate(draft.updateId, ctx.niche) : null;
+      const item = draft.updateId ? await getStoredUpdate(draft.updateId, lane) : null;
       start = { kind: "draft", item, draft: { id: draft.id, design: draft.design, verifiedHash: draft.verifiedHash } };
     }
   } else if (updateId) {
-    const item = items.find((i) => i.id === updateId) ?? (await getStoredUpdate(updateId, ctx.niche));
+    const item = items.find((i) => i.id === updateId) ?? (await getStoredUpdate(updateId, lane));
     if (item) {
       const draft = await latestDraftForUpdate(ctx.workspace.id, item.id);
       start = {
@@ -66,7 +68,7 @@ export default async function StudioPage({
       start={start}
       aiEnabled={isAiConfigured() && process.env.AI_DRAFTING !== "off"}
       workspaceName={ctx.workspace.name}
-      industry={ctx.niche.settings}
+      industry={lane.settings}
     />
   );
 }

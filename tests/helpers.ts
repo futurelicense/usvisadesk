@@ -5,7 +5,7 @@ import { sql } from "../src/server/db";
 import { getNicheBySlug } from "../src/server/feed";
 import { migrate } from "../src/server/migrate";
 import { seedCatalog } from "../src/server/seed";
-import { createWorkspace, workspaceForUser, type WorkspaceContext } from "../src/server/workspace";
+import { createWorkspace, workspaceForUser, workspaceNiches, type WorkspaceContext } from "../src/server/workspace";
 import { DEFAULT_BRAND } from "../src/lib/studio/draft";
 
 /** Resets the test database. Refuses anything not named *_test, because it drops everything. */
@@ -68,5 +68,5 @@ export async function makeMember(email: string, nicheSlug = "immigration", sourc
   const niche = (await getNicheBySlug(nicheSlug))!;
   await createWorkspace(user, { name: `${email} workspace`, nicheId: niche.id, sourceIds, brand: { ...DEFAULT_BRAND } });
   const workspace = (await workspaceForUser(user.id))!;
-  return { user, workspace, niche };
+  return { user, workspace, niche, niches: await workspaceNiches(workspace) };
 }

@@ -73,11 +73,23 @@ export interface DraftSubject {
   kind: "update" | "original";
 }
 
+export const TONES = ["plain", "friendly", "sharp"] as const;
+export type Tone = (typeof TONES)[number];
+
+/** How the caption should read. Plain adds nothing, so its drafts match those made before tones. */
+const TONE_GUIDANCE: Record<Tone, string> = {
+  plain: "",
+  friendly:
+    " Write the caption in a warm, approachable voice for a general audience. Keep it factual, with no exclamation marks or emoji.",
+  sharp: " Write the caption tight and direct: short sentences, the most important fact first, no filler.",
+};
+
 export async function generateAiDraft(
   subject: DraftSubject,
   source: SourceText,
   client: DraftClient = new Anthropic(),
   industry: IndustrySettings = DEFAULT_INDUSTRY_SETTINGS,
+  tone: Tone = "plain",
 ): Promise<AiDraft> {
   const metadata = `Title: ${subject.title}\nPublisher: ${subject.publisher}\nDate: ${subject.publishedAt.slice(0, 10)}`;
   const note = source.truncated
@@ -87,6 +99,7 @@ export async function generateAiDraft(
     subject.kind === "original"
       ? "These are the organization's own notes for an announcement. Organize them into the post without adding facts. Where the notes don't say who is affected, leave whoIsAffected empty."
       : "Draft the post from this source.";
+  const voice = TONE_GUIDANCE[tone] ?? "";
 
   let response;
   try {
@@ -102,7 +115,7 @@ export async function generateAiDraft(
         messages: [
           {
             role: "user",
-            content: `<metadata>\n${metadata}\n</metadata>\n\n<source>\n${source.text}\n</source>\n\n${task}${note}`,
+            content: `<metadata>\n${metadata}\n</metadata>\n\n<source>\n${source.text}\n</source>\n\n${task}${voice}${note}`,
           },
         ],
       },

@@ -1,30 +1,22 @@
 import { NextResponse } from "next/server";
 import { isSameOrigin } from "@/lib/request";
-import { AiDraftError, generateAiDraft, isAiConfigured, type DraftSubject } from "@/lib/studio/ai-draft";
+import { AiDraftError, generateAiDraft, isAiConfigured, TONES, type DraftSubject, type Tone } from "@/lib/studio/ai-draft";
 import { draftKey, getSavedDraft, saveDraft } from "@/lib/studio/ai-draft-store";
 import { limitSource, loadSource, MAX_SOURCE_CHARS, MIN_SOURCE_CHARS, type SourceText } from "@/lib/studio/source";
 import type { AiDraft, AiDraftErrorCode, AiSource } from "@/lib/studio/types";
-import { sql } from "@/server/db";
+import { reserveAiDraft, releaseAiDraft } from "@/server/ai-usage";
+import { paywalled } from "@/server/billing";
 import { getStoredUpdate } from "@/server/feed";
 import { assertPublicUrl } from "@/server/net";
-import { apiWorkspace, type WorkspaceContext } from "@/server/workspace";
+import { apiWorkspace, laneFor } from "@/server/workspace";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-const HOUR_MS = 60 * 60 * 1000;
-
 const shared = globalThis as typeof globalThis & {
-  __usvisaDraftCalls?: number[];
   __usvisaDraftsInFlight?: Map<string, Promise<AiDraft>>;
 };
-const calls = (shared.__usvisaDraftCalls ??= []);
 const inFlight = (shared.__usvisaDraftsInFlight ??= new Map());
-
-const limit = (name: string, fallback: number) => {
-  const n = Number(process.env[name]);
-  return Number.isFinite(n) && n >= 0 ? n : fallback;
-};
 
 function fail(code: AiDraftErrorCode, error: string, status: number) {
   return NextResponse.json({ ok: false, code, error }, { status });
@@ -44,14 +36,6 @@ const STATUS: Record<AiDraftErrorCode, number> = {
   not_configured: 503,
 };
 
-/** Per-workspace daily limit, counted in the database so it survives restarts. */
-async function overWorkspaceLimit(ctx: WorkspaceContext): Promise<boolean> {
-  const [{ count }] = await sql<{ count: number }[]>`
-    select count(*)::int as count from ai_usage
-     where workspace_id = ${ctx.workspace.id} and created_at > now() - interval '1 day'`;
-  return count >= limit("AI_DRAFTS_PER_WORKSPACE_PER_DAY", 50);
-}
-
 function readText(value: unknown): string | undefined | null {
   if (value === undefined || value === null) return undefined;
   if (typeof value !== "string") return null;
@@ -63,6 +47,8 @@ export async function POST(request: Request) {
   // Paid action: signed-in workspace members only.
   const ctx = await apiWorkspace();
   if (!ctx) return fail("forbidden", "Sign in to use AI drafting.", 401);
+  const blocked = await paywalled(ctx);
+  if (blocked) return blocked;
 
   let body: Record<string, unknown>;
   try {
@@ -70,6 +56,9 @@ export async function POST(request: Request) {
   } catch {
     return fail("bad_request", "Invalid request.", STATUS.bad_request);
   }
+  // Updates from another lane are drafted for that industry's audience and rules.
+  const industry = laneFor(ctx, typeof body.niche === "string" ? body.niche : null);
+  const tone: Tone = TONES.includes(body.tone as Tone) ? (body.tone as Tone) : "plain";
   const pasted = readText(body.pastedText);
   const notes = readText(body.notes);
   const referenceUrl = readText(body.referenceUrl);
@@ -109,7 +98,7 @@ export async function POST(request: Request) {
   } else {
     if (typeof body.itemId !== "string") return fail("bad_request", "Invalid request.", STATUS.bad_request);
     // Looked up here rather than taking a URL from the browser, so this can't fetch arbitrary addresses.
-    const item = await getStoredUpdate(body.itemId, ctx.niche);
+    const item = await getStoredUpdate(body.itemId, industry);
     if (!item) return fail("not_found", "That update is no longer available.", STATUS.not_found);
     if (pasted) {
       if (pasted.length < MIN_SOURCE_CHARS) return fail("bad_request", "Please paste the full article text.", STATUS.bad_request);
@@ -141,7 +130,8 @@ export async function POST(request: Request) {
   });
 
   // The industry changes the prompt, so it's part of the saved-draft key.
-  const key = draftKey(`${ctx.niche.slug}|${subject.kind}|${subject.title}|${subject.publisher}`, source.text);
+  const subjectKey = [industry.id, { ...subject, publishedAt: subject.kind === "original" ? undefined : subject.publishedAt }];
+  const key = draftKey(JSON.stringify(tone === "plain" ? subjectKey : [...subjectKey, tone]), source.text, industry.settings);
   const saved = await getSavedDraft(key);
   if (saved) return NextResponse.json({ ok: true, cached: true, draft: withSource(saved) });
 
@@ -149,23 +139,18 @@ export async function POST(request: Request) {
 
   let pending = inFlight.get(key);
   if (!pending) {
-    const now = Date.now();
-    while (calls.length && now - calls[0] > HOUR_MS) calls.shift();
-    if (calls.length >= limit("AI_DRAFT_HOURLY_LIMIT", 30)) {
-      return fail("over_limit", "The hourly AI draft limit was reached. Try again later.", STATUS.over_limit);
-    }
-    if (await overWorkspaceLimit(ctx)) {
-      return fail("over_limit", "Your workspace reached today's AI draft limit. Try again tomorrow.", STATUS.over_limit);
-    }
-    calls.push(now);
-    await sql`insert into ai_usage (workspace_id, user_id) values (${ctx.workspace.id}, ${ctx.user.id})`;
-
-    pending = generateAiDraft(subject, source, undefined, ctx.niche.settings)
-      .then(async (draft) => {
+    // Install the promise synchronously, before any database await.
+    pending = (async () => {
+      const reservation = await reserveAiDraft(ctx, key);
+      if ("cached" in reservation) return reservation.cached;
+      try {
+        const draft = await generateAiDraft(subject, source, undefined, industry.settings, tone);
         await saveDraft(key, draft);
         return draft;
-      })
-      .finally(() => inFlight.delete(key));
+      } finally {
+        await releaseAiDraft(key, reservation.token);
+      }
+    })().finally(() => inFlight.delete(key));
     inFlight.set(key, pending);
   }
 

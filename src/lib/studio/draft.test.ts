@@ -10,6 +10,8 @@ import {
   DEFAULT_BRAND,
   DISCLAIMER,
   extractStat,
+  formatHashtags,
+  shareText,
   isDraggable,
   pickTemplate,
   readableOn,
@@ -68,6 +70,17 @@ test("the caption includes the link and disclaimer", () => {
   const caption = buildCaption(createDraft(it, DEFAULT_BRAND), it);
   assert.ok(caption.includes(it.url));
   assert.ok(caption.includes(DISCLAIMER));
+});
+
+test("hashtags are tidied and shared after the caption, outside the source check", () => {
+  assert.equal(formatHashtags("visa, #travel  ##EB2 h1-b!"), "#visa #travel #EB2 #h1b");
+  assert.equal(formatHashtags(undefined), "");
+  const it = item({});
+  const design = { ...createDraft(it, DEFAULT_BRAND), caption: "New office.", hashtags: "asylum" };
+  const text = shareText(design, it);
+  assert.ok(text.startsWith("New office."));
+  assert.ok(text.endsWith("#asylum"));
+  assert.ok(text.includes(it.url));
 });
 
 test("draft text never ends mid-word", () => {

@@ -1,0 +1,191 @@
+/* Settings: lanes, sources, brand, passkeys and plan. */
+
+.settings {
+  display: grid;
+  gap: 1.25rem;
+  max-width: 56rem;
+}
+
+.settings .page-head h1 {
+  margin: 0.3rem 0 0.2rem;
+}
+
+.settings-nav {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0.5rem 0;
+  background: var(--ice);
+}
+
+.settings-nav a {
+  padding: 0.35rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--white);
+  color: var(--slate);
+  font-size: 0.88rem;
+  text-decoration: none;
+}
+
+.settings-nav a:hover {
+  border-color: var(--royal);
+  color: var(--royal);
+}
+
+.settings .panel {
+  scroll-margin-top: 4rem;
+}
+
+.settings .panel h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1.2rem;
+}
+
+.settings-plan {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  color: var(--navy);
+  text-decoration: none;
+}
+
+.settings-plan:hover {
+  border-color: var(--royal);
+}
+
+.settings-plan > span:nth-child(2) {
+  display: grid;
+  flex: 1;
+  gap: 0.15rem;
+}
+
+.settings-plan small {
+  color: var(--slate);
+}
+
+.settings-plan-icon {
+  display: grid;
+  place-items: center;
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: var(--radius);
+  background: var(--royal-tint);
+  color: var(--royal);
+}
+
+.lanes-form {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.lanes-form .s-btn {
+  justify-self: start;
+}
+
+.lanes-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lanes-grid li {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.8rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--white);
+}
+
+.lanes-grid li.on {
+  border-color: var(--royal);
+  box-shadow: inset 0 0 0 1px var(--royal);
+}
+
+.lanes-pick {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  cursor: pointer;
+}
+
+.lanes-pick input {
+  margin-top: 0.2rem;
+  accent-color: var(--royal);
+}
+
+.lanes-pick span {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.lanes-pick small {
+  color: var(--slate);
+  font-size: 0.82rem;
+}
+
+.lanes-main {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-left: 1.6rem;
+  color: var(--royal);
+  font-size: 0.78rem;
+  text-transform: uppercase;
+}
+
+.lanes-main input {
+  accent-color: var(--royal);
+}
+
+.settings-lane + .settings-lane {
+  margin-top: 1rem;
+}
+
+.settings-lane h3 {
+  margin: 0 0 0.4rem;
+}
+
+.passkey-list {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.passkey-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.passkey-list li > span {
+  display: grid;
+  flex: 1;
+  gap: 0.1rem;
+}
+
+.passkey-list svg {
+  color: var(--royal);
+}
+
+#passkeys {
+  display: grid;
+  gap: 0.6rem;
+  justify-items: start;
+}
+
+#passkeys .passkey-list {
+  justify-self: stretch;
+}

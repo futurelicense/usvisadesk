@@ -2,6 +2,8 @@ import { normalizeForMatch, type FeedItem } from "./catalog";
 
 /** How the Updates page is filtered, read from the URL so every view can be linked and shared. */
 export interface FeedView {
+  /** The lane (industry slug). Empty means the workspace's primary industry. */
+  lane?: string;
   tier?: "official" | "news";
   topic?: string;
   source?: string;
@@ -24,13 +26,14 @@ const TIME_ZONE = "America/New_York";
 type Params = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);
 
-export function readFeedView(params: Params, valid: { topics: string[]; sources: string[] }): FeedView {
+export function readFeedView(params: Params, valid: { topics: string[]; sources: string[]; lane?: string }): FeedView {
   const tier = one(params.tier);
   const range = one(params.range);
   const limit = Number(one(params.limit));
   const topic = one(params.topic);
   const source = one(params.source);
   return {
+    lane: valid.lane,
     tier: tier === "official" || tier === "news" ? tier : undefined,
     topic: topic && (valid.topics.includes(topic) || topic === "general") ? topic : undefined,
     source: source && valid.sources.includes(source) ? source : undefined,
@@ -45,7 +48,12 @@ export function viewHref(view: FeedView, changes: Partial<Record<keyof FeedView,
   const next: Record<string, string | number | undefined> = { ...view, ...changes };
   if (!("limit" in changes)) next.limit = undefined;
   const q = new URLSearchParams();
-  for (const key of ["tier", "topic", "source", "q", "range", "limit"] as const) {
+  // A new lane has its own topics and sources, so those filters don't carry over.
+  if ("lane" in changes && changes.lane !== view.lane) {
+    next.topic = undefined;
+    next.source = undefined;
+  }
+  for (const key of ["lane", "tier", "topic", "source", "q", "range", "limit"] as const) {
     const value = next[key];
     if (value === undefined || value === "") continue;
     if (key === "range" && value === "90d") continue;

@@ -135,6 +135,7 @@ export function normalizeDesign(v: unknown): Design {
     // An empty disclaimer is allowed for industries without one; required ones are enforced on save.
     disclaimer: typeof d.disclaimer === "string" ? d.disclaimer.slice(0, 400) : DISCLAIMER,
     caption: typeof d.caption === "string" ? d.caption.slice(0, 3000) : undefined,
+    hashtags: typeof d.hashtags === "string" && d.hashtags.trim() ? d.hashtags.slice(0, 300) : undefined,
     ai: aiDraft(d.ai),
     background: background(d.background),
     images: images(d.images),
@@ -170,7 +171,7 @@ export function contentFingerprint(design: Design): string {
     design.body,
     design.disclaimer,
     design.caption ?? null,
-    design.references.map((r) => r.url),
+    design.references.map((r) => [r.url, r.label]),
     // Pictures change what a post shows, so swapping one needs a fresh check. Moving one doesn't.
     design.background?.assetId ?? null,
     design.images.map((i) => i.assetId),

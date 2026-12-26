@@ -224,6 +224,22 @@ export function buildCaption(design: Design, item: UpdateItem | null): string {
     .join("\n\n");
 }
 
+/** Hashtags as typed ("visa, #travel  eb2") become "#visa #travel #eb2". */
+export function formatHashtags(raw: string | undefined): string {
+  return (raw ?? "")
+    .split(/[\s,]+/)
+    .map((t) => t.replace(/^#+/, "").replace(/[^\p{L}\p{N}_]/gu, ""))
+    .filter(Boolean)
+    .slice(0, 12)
+    .map((t) => `#${t}`)
+    .join(" ");
+}
+
+/** The full text to share: the caption with its attribution and disclaimer, then hashtags. */
+export function shareText(design: Design, item: UpdateItem | null): string {
+  return [buildCaption(design, item), formatHashtags(design.hashtags)].filter(Boolean).join("\n\n");
+}
+
 /** Source and disclaimer stay anchored to the footer so they can't be dragged off the graphic. */
 export function isDraggable(id: ElementId): boolean {
   return id !== "source" && id !== "disclaimer";

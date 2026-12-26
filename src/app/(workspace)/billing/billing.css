@@ -1,0 +1,103 @@
+.billing {
+  display: grid;
+  gap: 1.25rem;
+  max-width: 52rem;
+}
+
+.billing .page-head h1 {
+  margin: 0.3rem 0 0;
+}
+
+.billing-status {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-start;
+  padding: 1.1rem 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--white);
+}
+
+.billing-status h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1.15rem;
+}
+
+.billing-status p {
+  margin: 0;
+  color: var(--slate);
+}
+
+.billing-status.ok svg {
+  color: var(--mint);
+}
+
+.billing-status.info svg {
+  color: var(--royal);
+}
+
+.billing-status.warn {
+  border-color: var(--amber);
+  background: #fffaf0;
+}
+
+.billing-status.warn svg {
+  color: var(--amber);
+}
+
+.billing-plan {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2rem;
+  align-items: end;
+  padding: 1.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--white);
+  box-shadow: var(--shadow-sm);
+}
+
+.billing-price {
+  margin: 0 0 0.4rem;
+  font-family: var(--font-display);
+  font-size: 2.6rem;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+
+.billing-price span {
+  color: var(--slate);
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+.billing-plan ul {
+  display: grid;
+  gap: 0.5rem;
+  margin: 1.25rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.billing-plan li {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.billing-plan li svg {
+  color: var(--mint);
+}
+
+.billing-actions form {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 18rem;
+}
+
+@media (max-width: 720px) {
+  .billing-plan {
+    grid-template-columns: 1fr;
+    padding: 1.25rem;
+  }
+}

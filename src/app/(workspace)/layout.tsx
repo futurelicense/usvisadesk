@@ -1,35 +1,39 @@
-import Link from "next/link";
-import { AppNav } from "@/components/AppNav";
+import { AppShell, type ShellLink } from "@/components/shell/AppShell";
+import { getBilling } from "@/server/billing";
 import { requireWorkspace } from "@/server/workspace";
 import "../platform.css";
 
 export default async function WorkspaceLayout({ children }: { children: React.ReactNode }) {
-  const { user, workspace, niche } = await requireWorkspace();
+  const { user, workspace, niches } = await requireWorkspace();
+  const billing = await getBilling(workspace.id);
+
+  const links: ShellLink[] = [
+    { href: "/updates", label: "Today", icon: "today" },
+    { href: "/studio?new=1", label: "Studio", icon: "studio", also: ["/studio", "/infographic"] },
+    { href: "/library", label: "Library", icon: "library", also: ["/drafts", "/saved"] },
+    { href: "/workspace", label: "Settings", icon: "settings", also: ["/billing"] },
+    ...(user.isPlatformAdmin ? [{ href: "/admin", label: "Admin", icon: "admin" as const }] : []),
+  ];
+  const banner =
+    billing.enabled && billing.status === "trialing" && billing.hasAccess
+      ? {
+          text: `Free trial: ${billing.daysLeft} ${billing.daysLeft === 1 ? "day" : "days"} left, every feature unlocked.`,
+          href: "/billing",
+          action: "Choose a plan",
+          tone: "info" as const,
+        }
+      : billing.enabled && billing.status === "past_due"
+        ? { text: "Your last payment didn't go through.", href: "/billing", action: "Update payment", tone: "warn" as const }
+        : null;
+
   return (
-    <div className="app">
-      <header className="app-bar">
-        <div className="app-brand">
-          <Link href="/updates" className="app-logo">
-            USVisa<span>Desk</span>
-          </Link>
-          <span className="app-workspace">
-            {workspace.name} · {niche.name}
-          </span>
-        </div>
-        <AppNav
-          label="Main"
-          context={`${workspace.name} · ${niche.name}`}
-          links={[
-            { href: "/updates", label: "Updates" },
-            { href: "/saved", label: "Saved" },
-            { href: "/drafts", label: "Drafts" },
-            { href: "/workspace", label: "Workspace" },
-            ...(user.isPlatformAdmin ? [{ href: "/admin", label: "Admin" }] : []),
-          ]}
-          primary={{ href: "/studio?new=1", label: "Create post" }}
-        />
-      </header>
-      <main className="page">{children}</main>
-    </div>
+    <AppShell
+      links={links}
+      user={{ name: user.name, email: user.email }}
+      context={`${workspace.name} · ${niches.map((n) => n.name).join(", ")}`}
+      banner={banner}
+    >
+      <main className="s-page">{children}</main>
+    </AppShell>
   );
 }

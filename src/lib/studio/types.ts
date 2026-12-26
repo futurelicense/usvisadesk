@@ -112,6 +112,8 @@ export interface Design {
   disclaimer: string;
   /** Set once an AI draft is applied; otherwise the caption is built from the text above. */
   caption?: string;
+  /** Added to the end of the caption when it's shared. Not part of the source check. */
+  hashtags?: string;
   /** Checks to show the reviewer for the AI draft this design came from. */
   ai?: AiDraft;
   background?: DesignBackground;

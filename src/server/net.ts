@@ -6,28 +6,24 @@ import net from "node:net";
  * a source URL could point at the server's own network (cloud metadata, internal services).
  * Tests and local demos can set ALLOW_PRIVATE_SOURCE_HOSTS=1 to use a local feed.
  */
-function isPrivateAddress(address: string): boolean {
-  if (net.isIPv4(address)) {
-    const [a, b] = address.split(".").map(Number);
-    return (
-      a === 0 ||
-      a === 10 ||
-      a === 127 ||
-      (a === 100 && b >= 64 && b <= 127) ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168) ||
-      a >= 224
-    );
-  }
-  const v6 = address.toLowerCase();
-  if (v6.startsWith("::ffff:")) return isPrivateAddress(v6.slice(7));
-  return v6 === "::" || v6 === "::1" || /^f[cd]/.test(v6) || /^fe[89ab]/.test(v6);
+const blocked = new net.BlockList();
+for (const [address, prefix] of [
+  ["0.0.0.0", 8], ["10.0.0.0", 8], ["127.0.0.0", 8], ["100.64.0.0", 10],
+  ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.168.0.0", 16], ["224.0.0.0", 3],
+] as const) blocked.addSubnet(address, prefix, "ipv4");
+blocked.addAddress("::", "ipv6");
+blocked.addAddress("::1", "ipv6");
+blocked.addSubnet("fc00::", 7, "ipv6");
+blocked.addSubnet("fe80::", 10, "ipv6");
+blocked.addSubnet("ff00::", 8, "ipv6");
+
+export function isPrivateAddress(address: string): boolean {
+  return blocked.check(address, net.isIPv4(address) ? "ipv4" : "ipv6");
 }
 
 export class UnsafeUrlError extends Error {}
 
-export async function assertPublicUrl(url: string): Promise<URL> {
+export async function resolvePublicUrl(url: string): Promise<{ parsed: URL; addresses: string[] }> {
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -37,12 +33,15 @@ export async function assertPublicUrl(url: string): Promise<URL> {
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
     throw new UnsafeUrlError("Only http and https URLs are supported.");
   }
-  if (process.env.ALLOW_PRIVATE_SOURCE_HOSTS === "1") return parsed;
 
   const host = parsed.hostname.replace(/^\[|\]$/g, "");
   const addresses = net.isIP(host) ? [host] : (await dns.promises.lookup(host, { all: true })).map((a) => a.address);
-  if (!addresses.length || addresses.some(isPrivateAddress)) {
+  if (!addresses.length || (process.env.ALLOW_PRIVATE_SOURCE_HOSTS !== "1" && addresses.some(isPrivateAddress))) {
     throw new UnsafeUrlError("That address isn't on the public internet.");
   }
-  return parsed;
+  return { parsed, addresses };
+}
+
+export async function assertPublicUrl(url: string): Promise<URL> {
+  return (await resolvePublicUrl(url)).parsed;
 }

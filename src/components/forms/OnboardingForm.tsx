@@ -21,7 +21,8 @@ interface PreviewItem extends UpdateItem {
   sourceIds: string[];
 }
 
-const STEPS = ["Workspace", "Industry", "Sources", "Brand"] as const;
+const STEPS = ["Follow", "Sources", "Your brand"] as const;
+const MAX_LANES = 6;
 const MAX_LOGO_BYTES = 500_000;
 const PREVIEW_WIDTH = 340;
 
@@ -43,7 +44,9 @@ export function OnboardingForm({ industries, next, userName }: { industries: Ind
   const [state, action, pending] = useActionState<FormState, FormData>(completeOnboarding, {});
   const [step, setStep] = useState(0);
   const [name, setName] = useState("");
-  const [industryId, setIndustryId] = useState<string | null>(null);
+  // Industries in the order picked: the first one is the primary industry.
+  const [picked, setPicked] = useState<string[]>([]);
+  const [laneId, setLaneId] = useState<string | null>(null);
   // Choices are kept per industry, so switching back and forth doesn't lose them.
   const [selected, setSelected] = useState<Record<string, string[]>>({});
   const [handle, setHandle] = useState("");
@@ -53,11 +56,12 @@ export function OnboardingForm({ industries, next, userName }: { industries: Ind
   const [problem, setProblem] = useState<string | null>(null);
   const [previews, setPreviews] = useState<Record<string, PreviewItem[] | "error">>({});
 
-  const industry = industries.find((i) => i.id === industryId) ?? null;
-  const chosen = useMemo(
-    () => (industry ? (selected[industry.id] ?? industry.sources.filter((s) => s.isDefault).map((s) => s.id)) : []),
-    [industry, selected],
-  );
+  const industry = industries.find((i) => i.id === picked[0]) ?? null;
+  const lanes = picked.map((id) => industries.find((i) => i.id === id)).filter((i): i is IndustryOption => !!i);
+  const lane = lanes.find((l) => l.id === laneId) ?? lanes[0] ?? null;
+  const industryId = lane?.id ?? null;
+  const chosenFor = (ind: IndustryOption) => selected[ind.id] ?? ind.sources.filter((s) => s.isDefault).map((s) => s.id);
+  const chosen = useMemo(() => (lane ? chosenFor(lane) : []), [lane, selected]); // eslint-disable-line react-hooks/exhaustive-deps
   const paletteLabel = paletteChoice ?? industry?.settings.defaultPalette ?? PALETTES[0].label;
 
   // Load the industry's recent headlines once it's chosen.
@@ -84,23 +88,41 @@ export function OnboardingForm({ industries, next, userName }: { industries: Ind
     [preview, chosen],
   );
 
-  const feeds = industry?.sources.filter((s) => !s.reference) ?? [];
+  const feeds = lane?.sources.filter((s) => !s.reference) ?? [];
   const chosenFeeds = feeds.filter((s) => chosen.includes(s.id));
+  const totalFeeds = lanes.reduce((n, l) => n + l.sources.filter((s) => !s.reference && chosenFor(l).includes(s.id)).length, 0);
 
   function toggle(id: string, on: boolean) {
-    if (!industry) return;
-    setSelected((s) => ({ ...s, [industry.id]: on ? [...new Set([...chosen, id])] : chosen.filter((x) => x !== id) }));
+    if (!lane) return;
+    setSelected((s) => ({ ...s, [lane.id]: on ? [...new Set([...chosen, id])] : chosen.filter((x) => x !== id) }));
   }
 
   function setAll(ids: string[], on: boolean) {
-    if (!industry) return;
-    setSelected((s) => ({ ...s, [industry.id]: on ? [...new Set([...chosen, ...ids])] : chosen.filter((x) => !ids.includes(x)) }));
+    if (!lane) return;
+    setSelected((s) => ({ ...s, [lane.id]: on ? [...new Set([...chosen, ...ids])] : chosen.filter((x) => !ids.includes(x)) }));
+  }
+
+  function pick(id: string, on: boolean) {
+    setProblem(null);
+    setPicked((p) => {
+      if (!on) return p.filter((x) => x !== id);
+      if (p.length >= MAX_LANES) {
+        setProblem(`You can follow up to ${MAX_LANES} industries.`);
+        return p;
+      }
+      return [...p, id];
+    });
+    if (on && !picked.length) setPaletteChoice(null);
+  }
+
+  function makePrimary(id: string) {
+    setPicked((p) => [id, ...p.filter((x) => x !== id)]);
   }
 
   function canLeave(current: number): string | null {
-    if (current === 0 && !name.trim()) return "Name your workspace to continue.";
-    if (current === 1 && !industry) return "Choose an industry to continue.";
-    if (current === 2 && !chosenFeeds.length) return "Choose at least one source for your feed.";
+    if (current === 0 && !picked.length) return "Pick at least one industry to continue.";
+    if (current === 1 && !totalFeeds) return "Choose at least one source for your feed.";
+    if (current === 2 && !name.trim()) return "Name your workspace to continue.";
     return null;
   }
 
@@ -174,9 +196,10 @@ export function OnboardingForm({ industries, next, userName }: { industries: Ind
       <input type="hidden" name="next" value={next ?? ""} />
 
       <header className="ob-head">
-        <p className="ob-kicker">{userName ? `Welcome, ${userName.split(" ")[0]}` : "Welcome"}</p>
-        <h1>Set up your workspace</h1>
-        <p className="muted">Four quick steps, and your feed and branded posts are ready.</p>
+        <p className="ob-kicker s-eyebrow">{userName ? `Welcome, ${userName.split(" ")[0]}` : "Welcome"} · Step {step + 1} of {STEPS.length}</p>
+        <div className="ob-progress" aria-hidden>
+          <span style={{ width: `${((step + 1) / STEPS.length) * 100}%` }} />
+        </div>
         <ol className="ob-steps" aria-label="Setup steps">
           {STEPS.map((label, i) => (
             <li key={label} className={i === step ? "current" : i < step ? "done" : undefined} aria-current={i === step ? "step" : undefined}>
@@ -189,36 +212,40 @@ export function OnboardingForm({ industries, next, userName }: { industries: Ind
         </ol>
       </header>
 
-      <section className="ob-step" hidden={step !== 0} aria-labelledby="ob-s1">
-        <h2 id="ob-s1">What should we call your workspace?</h2>
-        <p className="muted">Usually your firm, brand, or team name. It appears on your posts unless you add a handle.</p>
-        <label className="field ob-name">
-          <span>Workspace name</span>
-          <input name="workspaceName" value={name} onChange={(e) => setName(e.target.value)} placeholder="Maple Media" autoFocus maxLength={120} />
-        </label>
-      </section>
-
-      <section className="ob-step" hidden={step !== 1} aria-labelledby="ob-s2">
-        <h2 id="ob-s2">Which industry do you cover?</h2>
-        <p className="muted">Each industry comes with its own sources, topics, and post templates. You can change sources later.</p>
-        <div className="ob-industries" role="radiogroup" aria-labelledby="ob-s2">
+      <section className="ob-step" hidden={step !== 0} aria-labelledby="ob-s2">
+        <h2 id="ob-s2">What do you want to follow?</h2>
+        <p className="muted">
+          Pick one or more industries. Each one becomes a lane on your Today page, with its own sources, topics and post templates.
+          The first you pick is your main one.
+        </p>
+        <p className="ob-count s-mono" aria-live="polite">
+          {picked.length ? `${picked.length} picked` : "Pick at least one"}
+        </p>
+        <div className="ob-industries" role="group" aria-labelledby="ob-s2">
           {industries.map((ind) => {
             const p = paletteOf(ind.settings.defaultPalette);
             const feedCount = ind.sources.filter((s) => !s.reference).length;
             const official = ind.sources.filter((s) => !s.reference && s.tier === "official").length;
             return (
-              <label key={ind.id} className={`ob-card${industryId === ind.id ? " selected" : ""}`}>
-                <input
-                  type="radio"
-                  name="nicheId"
-                  value={ind.id}
-                  checked={industryId === ind.id}
-                  onChange={() => {
-                    setIndustryId(ind.id);
-                    setPaletteChoice(null);
-                    setProblem(null);
-                  }}
-                />
+              <label key={ind.id} className={`ob-card${picked.includes(ind.id) ? " selected" : ""}`}>
+                <input type="checkbox" checked={picked.includes(ind.id)} onChange={(e) => pick(ind.id, e.target.checked)} />
+                {picked.includes(ind.id) ? (
+                  <span className="ob-card-order s-mono">
+                    {picked[0] === ind.id ? (
+                      "Main"
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          makePrimary(ind.id);
+                        }}
+                      >
+                        Make main
+                      </button>
+                    )}
+                  </span>
+                ) : null}
                 <span className="ob-card-swatch" style={{ background: p.background }} aria-hidden>
                   <span style={{ background: p.accent }} />
                   <span style={{ background: p.ink }} />
@@ -240,14 +267,31 @@ export function OnboardingForm({ industries, next, userName }: { industries: Ind
             );
           })}
         </div>
+        {picked.map((id) => (
+          <input key={id} type="hidden" name="nicheId" value={id} />
+        ))}
       </section>
 
-      <section className="ob-step" hidden={step !== 2} aria-labelledby="ob-s3">
-        <h2 id="ob-s3">{industry ? `Your ${industry.name} sources` : "Your sources"}</h2>
+      <section className="ob-step" hidden={step !== 1} aria-labelledby="ob-s3">
+        <h2 id="ob-s3">{lanes.length > 1 ? "Your sources" : lane ? `Your ${lane.name} sources` : "Your sources"}</h2>
         <p className="muted">
           We picked the recommended sources for you. Untick any you don&apos;t want; the preview updates as you go.
         </p>
-        {industry ? (
+        {lanes.length > 1 ? (
+          <div className="ob-lanes" role="tablist" aria-label="Industries">
+            {lanes.map((l) => (
+              <button key={l.id} type="button" role="tab" aria-selected={lane?.id === l.id} className={`s-chip${lane?.id === l.id ? " active" : ""}`} onClick={() => setLaneId(l.id)}>
+                {l.name}
+                <span className="s-count">{l.sources.filter((s) => !s.reference && chosenFor(l).includes(s.id)).length}</span>
+              </button>
+            ))}
+          </div>
+        ) : null}
+        {/* Every picked industry's choices are submitted, not only the one on screen. */}
+        {lanes
+          .filter((l) => l.id !== lane?.id)
+          .flatMap((l) => chosenFor(l).map((sid) => <input key={`${l.id}:${sid}`} type="hidden" name={`sources:${l.id}`} value={sid} />))}
+        {lane ? (
           <div className="ob-split">
             <div className="ob-sources">
               <p className="ob-count" aria-live="polite">
@@ -268,7 +312,7 @@ export function OnboardingForm({ industries, next, userName }: { industries: Ind
                       <label key={s.id} className={`ob-source${chosen.includes(s.id) ? " on" : ""}`}>
                         <input
                           type="checkbox"
-                          name={`sources:${industry.id}`}
+                          name={`sources:${lane.id}`}
                           value={s.id}
                           checked={chosen.includes(s.id)}
                           onChange={(e) => toggle(s.id, e.target.checked)}
@@ -307,15 +351,20 @@ export function OnboardingForm({ industries, next, userName }: { industries: Ind
             </aside>
           </div>
         ) : (
-          <p className="muted">Choose an industry first.</p>
+          <p className="muted">Pick an industry first.</p>
         )}
       </section>
 
-      <section className="ob-step" hidden={step !== 3} aria-labelledby="ob-s4">
+      <section className="ob-step" hidden={step !== 2} aria-labelledby="ob-s4">
         <h2 id="ob-s4">Make it yours</h2>
         <p className="muted">This is how your posts will look. You can fine-tune everything in the Studio later.</p>
         <div className="ob-split">
           <div>
+            <label className="field ob-name">
+              <span>Workspace name</span>
+              <input name="workspaceName" value={name} onChange={(e) => setName(e.target.value)} placeholder="Maple Media" maxLength={120} />
+              <small className="muted">Usually your firm, brand or team. It appears on your posts unless you add a handle.</small>
+            </label>
             <label className="field">
               <span>Handle or name on posts</span>
               <input name="handle" value={handle} onChange={(e) => setHandle(e.target.value)} placeholder="@yourbrand" maxLength={80} />
@@ -393,11 +442,11 @@ export function OnboardingForm({ industries, next, userName }: { industries: Ind
         {/* Separate keys: reusing one element would turn the click on Continue into a submit. */}
         {step < STEPS.length - 1 ? (
           <button key="continue" type="button" className="button-primary" onClick={() => go(step + 1)}>
-            Continue
+            Continue →
           </button>
         ) : (
           <button key="submit" type="submit" className="button-primary" disabled={pending}>
-            {pending ? "Setting up your feed…" : "Create workspace"}
+            {pending ? "Setting up your desk…" : "Start my 14-day trial"}
           </button>
         )}
       </div>

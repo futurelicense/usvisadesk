@@ -51,7 +51,7 @@ async function fetchFederalRegisterText(url: string): Promise<string | null> {
     );
     const doc = (await res.json()) as { raw_text_url?: string };
     if (!doc.raw_text_url) return null;
-    return (await (await fetchWithRetry(doc.raw_text_url, "text/plain")).text()).trim();
+    return (await (await fetchWithRetry(doc.raw_text_url, "text/plain", { truncate: true })).text()).trim();
   }
   if (!number) return null;
 
@@ -61,7 +61,7 @@ async function fetchFederalRegisterText(url: string): Promise<string | null> {
   );
   const doc = (await res.json()) as { raw_text_url?: string; abstract?: string };
   if (doc.raw_text_url) {
-    const raw = await fetchWithRetry(doc.raw_text_url, "text/plain, text/html");
+    const raw = await fetchWithRetry(doc.raw_text_url, "text/plain, text/html", { truncate: true });
     return stripHtml((await raw.text()).slice(0, MAX_DOWNLOAD_CHARS));
   }
   return doc.abstract ? stripHtml(doc.abstract) : null;
@@ -76,7 +76,7 @@ export async function loadSource(url: string): Promise<SourceText | null> {
   if (/(^|\.)federalregister\.gov$/i.test(new URL(item.url).hostname)) {
     text = await fetchFederalRegisterText(item.url);
   } else {
-    const res = await fetchWithRetry(item.url, "text/html, application/xhtml+xml");
+    const res = await fetchWithRetry(item.url, "text/html, application/xhtml+xml", { truncate: true });
     if (!canFetchSource(res.url)) return null; // Redirected somewhere we don't read from.
     if (!/html|text\/plain/i.test(res.headers.get("content-type") ?? "")) return null;
     text = extractMainText((await res.text()).slice(0, MAX_DOWNLOAD_CHARS));

@@ -33,13 +33,16 @@
 
 .studio-title h1 {
   margin: 0;
-  font-family: var(--font-usvisa-display), Georgia, serif;
+  font-family: var(--font-display);
   font-size: 1.75rem;
   font-weight: 600;
 }
 
 .studio-back {
-  color: var(--teal-deep);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--royal-deep);
   text-decoration: none;
 }
 

@@ -8,10 +8,11 @@ import type { Brand } from "@/lib/studio/types";
 interface Props {
   name: string;
   brand: Brand;
-  sources: { id: string; name: string; tier: string; reference: boolean; followed: boolean; lastError: string | null }[];
+  /** Sources grouped by the lane (industry) that offers them. */
+  lanes: { id: string; name: string; sources: { id: string; name: string; tier: string; reference: boolean; followed: boolean; lastError: string | null }[] }[];
 }
 
-export function WorkspaceForm({ name, brand, sources }: Props) {
+export function WorkspaceForm({ name, brand, lanes }: Props) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveWorkspaceSettings, {});
   const current = PALETTES.find((p) => JSON.stringify(p.palette) === JSON.stringify(brand.palette))?.label;
 
@@ -25,29 +26,34 @@ export function WorkspaceForm({ name, brand, sources }: Props) {
         </label>
       </fieldset>
 
-      <fieldset className="panel">
+      <fieldset className="panel" id="sources">
         <legend>Followed sources</legend>
-        <p className="muted">Your Updates feed shows items from these sources.</p>
-        <ul className="check-list">
-          {sources.map((s) => (
-            <li key={s.id}>
-              <label>
-                <input type="checkbox" name="sources" value={s.id} defaultChecked={s.followed} />
-                {s.name}{" "}
-                {s.reference ? (
-                  <span className="tier">Link</span>
-                ) : (
-                  <span className={`tier tier-${s.tier}`}>{s.tier === "official" ? "Official" : "News"}</span>
-                )}
-                {s.lastError ? <span className="muted small"> · last refresh failed</span> : null}
-              </label>
-            </li>
-          ))}
-        </ul>
+        <p className="muted">Today shows items from these sources. Platform admins approve the sources each industry offers.</p>
+        {lanes.map((lane) => (
+          <div key={lane.id} className="settings-lane">
+            {lanes.length > 1 ? <h3 className="s-eyebrow">{lane.name}</h3> : null}
+            <ul className="check-list">
+              {lane.sources.map((s) => (
+                <li key={s.id}>
+                  <label>
+                    <input type="checkbox" name="sources" value={s.id} defaultChecked={s.followed} />
+                    {s.name}{" "}
+                    {s.reference ? (
+                      <span className="s-tag info">Link</span>
+                    ) : (
+                      <span className={`s-tag ${s.tier === "official" ? "official" : "reported"}`}>{s.tier === "official" ? "Official" : "News"}</span>
+                    )}
+                    {s.lastError ? <span className="muted small"> · last refresh failed</span> : null}
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
       </fieldset>
 
-      <fieldset className="panel">
-        <legend>Branding</legend>
+      <fieldset className="panel" id="brand">
+        <legend>Brand</legend>
         <div className="field-grid">
           <label className="field">
             <span>Handle or firm name on posts</span>
@@ -92,7 +98,7 @@ export function WorkspaceForm({ name, brand, sources }: Props) {
           Saved.
         </p>
       ) : null}
-      <button className="button-primary" disabled={pending}>
+      <button className="s-btn primary" disabled={pending}>
         {pending ? "Saving…" : "Save changes"}
       </button>
     </form>

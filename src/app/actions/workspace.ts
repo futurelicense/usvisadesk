@@ -11,9 +11,11 @@ import { getNiche } from "@/server/feed";
 import {
   createWorkspace,
   deleteDraft,
+  DraftError,
   requireWorkspace,
   setBookmark,
   setFollows,
+  setLanes,
   updateWorkspace,
   workspaceForUser,
 } from "@/server/workspace";
@@ -51,9 +53,12 @@ export async function completeOnboarding(_prev: FormState, form: FormData): Prom
   if (await workspaceForUser(user.id)) redirect("/updates");
 
   const name = String(form.get("workspaceName") ?? "").trim().slice(0, 120);
-  const niche = await getNiche(String(form.get("nicheId") ?? ""));
+  // The first industry picked is the primary one; the rest become extra lanes.
+  const picked = [...new Set(form.getAll("nicheId").map(String))];
+  const niches = (await Promise.all(picked.map((id) => getNiche(id)))).filter((n) => n && n.status === "active");
+  const niche = niches[0];
   if (!name) return { error: "Name your workspace." };
-  if (!niche || niche.status !== "active") return { error: "Choose an industry." };
+  if (!niche) return { error: "Choose at least one industry." };
 
   let logo: string | null | undefined;
   try {
@@ -64,8 +69,9 @@ export async function completeOnboarding(_prev: FormState, form: FormData): Prom
   await createWorkspace(user, {
     name,
     nicheId: niche.id,
-    // Each niche's checkboxes have their own name, so only the chosen niche's sources count.
-    sourceIds: form.getAll(`sources:${niche.id}`).map(String),
+    extraNicheIds: niches.slice(1).map((n) => n!.id),
+    // Each industry's checkboxes have their own name, so only picked industries' sources count.
+    sourceIds: niches.flatMap((n) => form.getAll(`sources:${n!.id}`).map(String)),
     // Setup lists the pinned links as checkboxes, so only the ticked ones are followed.
     includeDefaultReferences: false,
     brand: brandFromForm(form, normalizeBrand({ name, palette: paletteFor(niche.settings) }), logo),
@@ -90,16 +96,39 @@ export async function saveWorkspaceSettings(_prev: FormState, form: FormData): P
   return { saved: true };
 }
 
+export async function saveLanes(_prev: FormState, form: FormData): Promise<FormState> {
+  const ctx = await requireWorkspace("/workspace");
+  const main = String(form.get("main") ?? "");
+  const picked = form.getAll("lanes").map(String);
+  // The main industry goes first, as long as it's still ticked.
+  const ordered = picked.includes(main) ? [main, ...picked.filter((id) => id !== main)] : picked;
+  try {
+    await setLanes(ctx, ordered);
+  } catch (err) {
+    if (err instanceof DraftError) return { error: err.message };
+    throw err;
+  }
+  revalidatePath("/", "layout");
+  return { saved: true };
+}
+
 export async function toggleBookmark(form: FormData): Promise<void> {
   const ctx = await requireWorkspace();
   const updateId = String(form.get("updateId") ?? "");
   await setBookmark(ctx, updateId, form.get("save") === "1");
   revalidatePath("/updates");
-  revalidatePath("/saved");
+  revalidatePath("/library");
 }
 
 export async function removeDraft(form: FormData): Promise<void> {
   const ctx = await requireWorkspace();
   await deleteDraft(ctx, String(form.get("draftId") ?? ""));
-  revalidatePath("/drafts");
+  revalidatePath("/library");
+}
+
+export async function removeInfographic(form: FormData): Promise<void> {
+  const ctx = await requireWorkspace();
+  const { deleteInfographic } = await import("@/server/infographics");
+  await deleteInfographic(ctx, String(form.get("infographicId") ?? ""));
+  revalidatePath("/library");
 }

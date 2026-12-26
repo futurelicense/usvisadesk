@@ -1,24 +1,62 @@
 @import "tailwindcss";
 
+/*
+ * Syntra design tokens. Blue and white with sky accents (design direction, Dec 2026).
+ * The older names (--ink, --teal…) are kept as aliases so existing screens follow the palette.
+ */
 :root {
-  --ink: #0a1628;
-  --ink-soft: #1c2f4a;
-  --mist: #d7e4f0;
-  --paper: #eef3f8;
-  --foam: #f7fafc;
-  --teal: #1f6f78;
-  --teal-deep: #15555c;
-  --gold: #b08d57;
-  --line: rgba(10, 22, 40, 0.12);
-  --official: #1f6f78;
-  --news: #4a5d78;
+  --white: #ffffff;
+  --ice: #f4f7fc;
+  --ice-deep: #e9eff9;
+  --royal: #2563eb;
+  --royal-deep: #1d4ed8;
+  --royal-tint: #eaf1fe;
+  --sky: #0ea5e9;
+  --sky-tint: #e0f4fd;
+  --navy: #0f172a;
+  --slate: #475569;
+  --slate-soft: #64748b;
+  --line: #e2e8f0;
+  --line-strong: #cbd5e1;
+  --mint: #19b394;
+  --mint-tint: #e6f7f3;
+  --amber: #f59e0b;
+  --amber-tint: #fff6e0;
+  --coral: #f2685b;
+  --coral-tint: #ffedea;
+  --violet: #7a5af8;
+  --gradient: linear-gradient(90deg, #0f172a 0%, #2563eb 55%, #0ea5e9 100%);
+  --gradient-diag: linear-gradient(120deg, #0f172a 0%, #1e40af 35%, #2563eb 65%, #0ea5e9 100%);
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 6px 24px -8px rgba(15, 23, 42, 0.16);
+  --shadow-lg: 0 24px 64px -20px rgba(15, 23, 42, 0.35);
+  --radius: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --font-display: var(--font-syntra-display), "Segoe UI", system-ui, sans-serif;
+  --font-sans: var(--font-syntra-sans), "Segoe UI", system-ui, sans-serif;
+  --font-mono: var(--font-syntra-mono), ui-monospace, "SFMono-Regular", monospace;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  /* Aliases used by older screens. */
+  --ink: var(--navy);
+  --ink-soft: var(--slate);
+  --mist: #dbeafe;
+  --paper: var(--ice);
+  --foam: var(--white);
+  --teal: var(--royal);
+  --teal-deep: var(--royal-deep);
+  --gold: var(--amber);
+  --official: var(--royal);
+  --news: var(--slate);
 }
 
 @theme inline {
-  --color-background: var(--paper);
-  --color-foreground: var(--ink);
-  --font-sans: var(--font-usvisa-sans);
-  --font-display: var(--font-usvisa-display);
+  --color-background: var(--ice);
+  --color-foreground: var(--navy);
+  --font-sans: var(--font-syntra-sans);
+  --font-display: var(--font-syntra-display);
+  --font-mono: var(--font-syntra-mono);
 }
 
 * {
@@ -27,330 +65,47 @@
 
 html {
   scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
   margin: 0;
   min-height: 100vh;
-  color: var(--ink);
-  font-family: var(--font-usvisa-sans), "Segoe UI", sans-serif;
-  background:
-    radial-gradient(1200px 600px at 10% -10%, rgba(31, 111, 120, 0.18), transparent 55%),
-    radial-gradient(900px 500px at 100% 0%, rgba(176, 141, 87, 0.14), transparent 50%),
-    linear-gradient(165deg, #cfdce8 0%, var(--paper) 38%, #e6edf4 100%);
-  background-attachment: fixed;
+  color: var(--navy);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+  background: var(--ice);
 }
 
 a {
   color: inherit;
 }
 
-.shell {
-  width: min(920px, calc(100% - 2rem));
-  margin: 0 auto;
-  padding: 1.5rem 0 4rem;
-}
-
-.hero {
-  position: relative;
-  padding: 3.5rem 0 2.75rem;
-  animation: rise 700ms ease both;
-}
-
-.brand {
-  font-family: var(--font-usvisa-display), Georgia, serif;
-  font-size: clamp(3rem, 9vw, 5.5rem);
-  font-weight: 600;
-  line-height: 0.95;
-  letter-spacing: -0.03em;
-  color: var(--ink);
-  margin: 0;
-}
-
-.brand span {
-  display: block;
-  color: var(--teal-deep);
-}
-
-.lede {
-  margin: 1.25rem 0 0;
-  max-width: 34rem;
-  font-size: 1.125rem;
-  line-height: 1.55;
-  color: var(--ink-soft);
-}
-
-.hero-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 1rem 1.25rem;
-  margin-top: 1.75rem;
-}
-
-.stamp {
-  font-size: 0.8rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--ink-soft);
-}
-
-.refresh-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-}
-
-.refresh-btn {
-  appearance: none;
-  border: 1px solid var(--ink);
-  background: var(--ink);
-  color: var(--foam);
-  font: inherit;
-  font-size: 0.95rem;
-  font-weight: 600;
-  padding: 0.7rem 1.15rem;
-  cursor: pointer;
-  transition: transform 180ms ease, background 180ms ease, color 180ms ease;
-}
-
-.refresh-btn:hover:not(:disabled) {
-  background: transparent;
-  color: var(--ink);
-  transform: translateY(-1px);
-}
-
-.refresh-btn:disabled {
-  opacity: 0.7;
-  cursor: wait;
-}
-
-.refresh-btn .spin {
-  display: inline-block;
-  animation: spin 0.8s linear infinite;
-  margin-right: 0.35rem;
-}
-
-.refresh-error {
-  margin: 0;
-  font-size: 0.85rem;
-  color: #8b2e2e;
-}
-
-.section {
-  margin-top: 2.75rem;
-  animation: rise 800ms ease both;
-}
-
-.section:nth-of-type(2) {
-  animation-delay: 80ms;
-}
-
-.section:nth-of-type(3) {
-  animation-delay: 140ms;
-}
-
-.section-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.5rem 1rem;
-  padding-bottom: 0.85rem;
-  border-bottom: 1px solid var(--line);
-  margin-bottom: 0.25rem;
-}
-
-.section-head h2 {
-  margin: 0;
-  font-family: var(--font-usvisa-display), Georgia, serif;
-  font-size: clamp(1.55rem, 3vw, 2rem);
-  font-weight: 550;
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
   letter-spacing: -0.02em;
 }
 
-.section-head p {
-  margin: 0.35rem 0 0;
-  color: var(--ink-soft);
-  font-size: 0.95rem;
-  width: 100%;
+:focus-visible {
+  outline: 2px solid var(--royal);
+  outline-offset: 2px;
 }
 
-.pinned {
-  display: grid;
-  gap: 0.65rem;
-  margin: 1rem 0 1.5rem;
+::selection {
+  background: #bfdbfe;
 }
 
-.pinned a {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  align-items: baseline;
-  text-decoration: none;
-  padding: 0.85rem 0;
-  border-bottom: 1px solid var(--line);
-  transition: color 160ms ease, padding-left 160ms ease;
-}
-
-.pinned a:hover {
-  color: var(--teal-deep);
-  padding-left: 0.35rem;
-}
-
-.pinned-title {
-  font-weight: 650;
-}
-
-.pinned-source {
-  font-size: 0.8rem;
-  color: var(--ink-soft);
-  white-space: nowrap;
-}
-
-.update-list {
-  display: flex;
-  flex-direction: column;
-}
-
-.update-row {
-  padding: 1.15rem 0;
-  border-bottom: 1px solid var(--line);
-  animation: rise 500ms ease both;
-}
-
-.update-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem 0.75rem;
-  align-items: center;
-  font-size: 0.78rem;
-  color: var(--ink-soft);
-  margin-bottom: 0.35rem;
-}
-
-.tier {
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  font-weight: 700;
-}
-
-.tier-official {
-  color: var(--official);
-}
-
-.tier-news {
-  color: var(--news);
-}
-
-.source {
-  opacity: 0.9;
-}
-
-.update-title {
-  display: inline-block;
-  text-decoration: none;
-  font-family: var(--font-usvisa-display), Georgia, serif;
-  font-size: 1.2rem;
-  font-weight: 550;
-  line-height: 1.3;
-  letter-spacing: -0.015em;
-  transition: color 160ms ease;
-}
-
-.update-title:hover {
-  color: var(--teal-deep);
-}
-
-.update-summary {
-  margin: 0.45rem 0 0;
-  color: var(--ink-soft);
-  line-height: 1.5;
-  font-size: 0.95rem;
-  max-width: 46rem;
-}
-
-.tag-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  margin-top: 0.65rem;
-}
-
-.tag {
-  font-size: 0.72rem;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  color: var(--ink-soft);
-  border-bottom: 1px solid rgba(31, 111, 120, 0.35);
-  padding-bottom: 1px;
-}
-
-.empty {
-  margin: 1.25rem 0;
-  color: var(--ink-soft);
-}
-
-.disclaimer {
-  margin-top: 3.5rem;
-  padding-top: 1.25rem;
-  border-top: 1px solid var(--line);
-  font-size: 0.82rem;
-  line-height: 1.5;
-  color: var(--ink-soft);
-  animation: rise 900ms ease both;
-}
-
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
   }
-  to {
-    opacity: 1;
-    transform: translateY(0);
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (max-width: 640px) {
-  .shell {
-    width: min(100% - 1.25rem, 920px);
-  }
-
-  .hero {
-    padding-top: 2.25rem;
-  }
-
-  .pinned a {
-    flex-direction: column;
-    gap: 0.2rem;
-  }
-}
-
-.make-post {
-  margin-left: auto;
-  color: var(--teal-deep);
-  font-size: 0.85rem;
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.make-post:hover {
-  text-decoration: underline;
-}
-
-.studio-link {
-  color: var(--teal-deep);
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.studio-link:hover {
-  text-decoration: underline;
 }

@@ -7,6 +7,7 @@ import {
   hashPassword,
   MIN_PASSWORD_LENGTH,
   recordFailedAttempt,
+  reservedAdminEmails,
   startSession,
   tooManyAttempts,
   verifyPassword,
@@ -33,6 +34,10 @@ export async function signUp(_prev: AuthState, form: FormData): Promise<AuthStat
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Enter a valid email address.", email };
   if (password.length < MIN_PASSWORD_LENGTH) {
     return { error: `Use a password of at least ${MIN_PASSWORD_LENGTH} characters.`, email };
+  }
+
+  if (reservedAdminEmails().has(email)) {
+    return { error: "This address is reserved. Ask your platform administrator to create the account.", email };
   }
 
   const passwordHash = await hashPassword(password);

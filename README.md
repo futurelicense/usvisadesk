@@ -1,6 +1,6 @@
-# USVisa Desk
+# Syntra
 
-A platform for following the updates that matter to an industry and turning them into branded social posts. Seven industry packs ship ready to use, each with sources that load automatically:
+**Discover. Create. Share.** A workbench for following the updates that matter in the industries you care about, and turning them into posts, branded graphics and infographics. Seven industry packs ship ready to use, each with sources that load automatically:
 
 - Regulated, with a required source check and a disclaimer: U.S. immigration, employment and labor, U.S. tax
 - General, with an optional check and no disclaimer: technology, entertainment, fashion
@@ -8,10 +8,14 @@ A platform for following the updates that matter to an industry and turning them
 
 Platform admins can add industries and sources from the dashboard without a code change.
 
-- **Updates**: a workspace's feed from the sources it follows, with source, topic, and date filters, bookmarks, and links to the originals.
-- **Studio**: branded PNGs in square, portrait, and story sizes, created from an update or from scratch, with optional AI drafting.
-- **Admin**: the shared source catalog, niche topics, per-niche filters, and source health.
-- The public immigration page at `/` and its "Make a post" links still work.
+- **Today** (`/updates`): a timeline of the workspace's followed sources. Each industry it follows is a lane (up to six). Filter by Official or Reported, topic, source and date; press ⌘K / Ctrl+K to jump anywhere. Open a card in place, save it, or drag it onto the Make tray.
+- **Post composer**: a slide-over that turns an update into a caption, rewritten Plain, Friendly or Sharp by AI, with hashtags and a source check, then shared to WhatsApp, LinkedIn, X, Facebook or copied.
+- **Studio**: branded PNGs in square, portrait and story sizes, from an update or from scratch, with images, background removal and optional AI drafting.
+- **Infographic Maker** (`/infographic`): Stat, Compare, Timeline and List templates, six colors, three text sizes, hero / bars / split charts, undo, preview, share and a 1080 px PNG.
+- **Library**: drafts, published posts, infographics and saved updates in one place.
+- **Settings**: lanes, sources, brand, passkeys, and plan and billing.
+- **Admin**: the shared source catalog, industry topics and filters, and source health.
+- The public landing page at `/` shows a live sample of the desk.
 
 ## Run locally
 
@@ -26,7 +30,16 @@ npm run ingest -- --all           # first refresh of every source
 npm run dev
 ```
 
-Open http://localhost:3000/signup, create an account with an email listed in `PLATFORM_ADMIN_EMAILS`, and set up a workspace. `/admin` is then available.
+Create the first administrator from the trusted server terminal:
+
+```bash
+read -rs ADMIN_PASSWORD
+export ADMIN_PASSWORD
+npm run admin:create -- you@example.com
+unset ADMIN_PASSWORD
+```
+
+Then sign in at http://localhost:3000/login and set up a workspace. Public signup never grants admin access; `PLATFORM_ADMIN_EMAILS` only reserves addresses from public registration. To make an existing account an admin, add `--promote` (`ADMIN_PASSWORD=... npm run admin:create -- you@example.com --promote`). Promoting replaces the account's password and signs out its sessions, so an account someone else registered under that address can't keep access. Admins who signed up before admin rights moved to `users.is_platform_admin` need this once.
 
 ## How it fits together
 
@@ -105,9 +118,24 @@ AI drafting uses Claude and needs `ANTHROPIC_API_KEY` on the server. It only use
 - Results are saved, so drafting the same text twice doesn't cost twice.
 - Only signed-in workspace members can use it, within `AI_DRAFTS_PER_WORKSPACE_PER_DAY` and a server-wide `AI_DRAFT_HOURLY_LIMIT`.
 
+### Plans and payments
+
+New workspaces get a 14-day trial with every feature, then ₦3,500 a month through Paystack.
+
+- Payments are off until `PAYSTACK_SECRET_KEY` is set; while off, everyone has full access and the trial banner is hidden.
+- After the trial, pages that make things redirect to `/billing`, and the APIs that make or save things return 402. Settings and billing stay open, and nothing is deleted.
+- Checkout opens Paystack's page; on return, `/billing/callback` verifies the payment. Set the Paystack webhook URL to `https://<your domain>/api/billing/webhook` so renewals, failed payments and cancellations are recorded. Each charge is applied once, however often it's reported.
+- Set `PAYSTACK_PLAN_CODE` to a ₦3,500 monthly plan to have Paystack renew automatically. Without it, each payment buys one month.
+
+### Sign-in
+
+- Email and password, as before.
+- **Google**: set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, and add `https://<your domain>/api/auth/google/callback` as a redirect URI. Only verified Google emails are accepted. If an unverified password account already used that email, Google takes it over and the old password and sessions are removed.
+- **Passkeys**: added in Settings, used from "Continue with Passkey". They're tied to the site's hostname, so set `APP_URL` to the public address in production.
+
 ## Permissions
 
-- The source catalog, niches, and refresh controls are for platform admins only (`PLATFORM_ADMIN_EMAILS`, or `users.is_platform_admin`). Each Server Action rechecks this.
+- The source catalog, niches, and refresh controls are for platform admins only (`users.is_platform_admin`). Each Server Action rechecks this.
 - Workspace reads and writes take the workspace from the signed-in member's session and filter by it, so another workspace's draft id returns "not found".
 - Passwords are hashed with scrypt, and only a hash of each session token is stored. Sign-in is throttled per email.
 - Admin-entered source URLs must resolve to public addresses. `ALLOW_PRIVATE_SOURCE_HOSTS=1` lifts this for local testing only.
@@ -127,14 +155,28 @@ See `.env.example`.
 | Variable | Purpose |
 |----------|---------|
 | `DATABASE_URL` or `PGHOST`/`PGDATABASE` | The database. |
-| `PLATFORM_ADMIN_EMAILS` | Emails with platform admin access. |
+| `PLATFORM_ADMIN_EMAILS` | Reserved emails blocked from public signup; does not grant permissions. |
 | `CRON_SECRET` | Protects `/api/cron/refresh` and the legacy `/api/refresh`. |
 | `RUN_SCHEDULER` | `1` to refresh sources inside the web server. |
 | `ANTHROPIC_API_KEY` | Turns on AI drafting. |
 | `AI_DRAFTING` | `off` hides AI drafting even when a key is set. |
 | `AI_DRAFTS_PER_WORKSPACE_PER_DAY`, `AI_DRAFT_HOURLY_LIMIT` | AI usage limits (defaults 50 and 30). |
+| `APP_URL` | The public address, e.g. `https://syntra.example`. Used for passkeys and the Google and Paystack return links. |
+| `PAYSTACK_SECRET_KEY` | Turns on payments. |
+| `PAYSTACK_PLAN_CODE` | Optional Paystack plan for automatic monthly renewals. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Turn on "Continue with Google". |
 
 ## Notes
 
 - Not legal advice. Items link to the originals.
 - `data/updates.json` is the old file cache, kept for the one-time import by `npm run db:seed`.
+
+### Syntra redesign
+
+Run `npm run db:migrate` before starting this version. Migration 006 adds lanes, passkeys, Google sign-in, subscriptions (every existing workspace starts a 14-day trial from the migration date), published dates and infographics.
+
+### Review hardening
+
+Run `npm run db:migrate` before starting this version (adds AI job reservations).
+AI quotas and duplicate-job reservations are shared through PostgreSQL. Industry settings are included in the AI cache key.
+Workspace images have a 100 MB storage quota and a 60-upload hourly limit. Unreferenced images older than seven days are reclaimed on upload or draft deletion; the grace period protects open editors.

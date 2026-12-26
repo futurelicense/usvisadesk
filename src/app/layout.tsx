@@ -1,29 +1,31 @@
-import type { Metadata } from "next";
-import { Fraunces, Manrope } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Fraunces, Inter, JetBrains_Mono, Manrope, Space_Grotesk } from "next/font/google";
 import "./globals.css";
+import "./syntra.css";
 
-const display = Fraunces({
-  variable: "--font-usvisa-display",
-  subsets: ["latin"],
-});
-
-const sans = Manrope({
-  variable: "--font-usvisa-sans",
-  subsets: ["latin"],
-});
+const display = Space_Grotesk({ variable: "--font-syntra-display", subsets: ["latin"] });
+const sans = Inter({ variable: "--font-syntra-sans", subsets: ["latin"] });
+const mono = JetBrains_Mono({ variable: "--font-syntra-mono", subsets: ["latin"], weight: ["400", "500"] });
+// Post fonts stay as they were, so saved graphics keep their look.
+const postSerif = Fraunces({ variable: "--font-post-serif", subsets: ["latin"] });
+const postSans = Manrope({ variable: "--font-post-sans", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "USVisa — U.S. visa & green card updates",
+  title: { default: "Syntra — Discover. Create. Share.", template: "%s — Syntra" },
   description:
-    "A living one-pager of official notices and news on U.S. visas, green cards, and immigration policy.",
+    "Track live news and official updates in the industries you follow, and turn the ones that matter into posts, infographics and shareable updates.",
+  applicationName: "Syntra",
+};
+
+export const viewport: Viewport = {
+  themeColor: "#2563eb",
+  width: "device-width",
+  initialScale: 1,
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html
-      lang="en"
-      className={`${display.variable} ${sans.variable} h-full antialiased`}
-    >
+    <html lang="en" className={`${display.variable} ${sans.variable} ${mono.variable} ${postSerif.variable} ${postSans.variable} h-full antialiased`}>
       <body className="min-h-full">{children}</body>
     </html>
   );

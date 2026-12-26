@@ -23,12 +23,12 @@ import type { UpdateItem } from "@/lib/types";
 
 const FONTS: Record<Design["font"], { display: string; text: string }> = {
   editorial: {
-    display: "var(--font-usvisa-display), Georgia, serif",
-    text: "var(--font-usvisa-sans), Arial, sans-serif",
+    display: "var(--font-post-serif), Georgia, serif",
+    text: "var(--font-post-sans), Arial, sans-serif",
   },
   modern: {
-    display: "var(--font-usvisa-sans), Arial, sans-serif",
-    text: "var(--font-usvisa-sans), Arial, sans-serif",
+    display: "var(--font-post-sans), Arial, sans-serif",
+    text: "var(--font-post-sans), Arial, sans-serif",
   },
   classic: { display: "Georgia, serif", text: "Arial, Helvetica, sans-serif" },
 };

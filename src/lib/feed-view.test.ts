@@ -30,7 +30,7 @@ const view = (over: Partial<FeedView> = {}): FeedView => ({ range: "90d", limit:
 
 test("reads only valid settings from the URL", () => {
   const v = readFeedView({ tier: "bogus", topic: "fees", source: "nope", range: "7d", limit: "9999", q: "  visa " }, { topics: ["fees"], sources: ["s1"] });
-  assert.deepEqual(v, { tier: undefined, topic: "fees", source: undefined, q: "visa", range: "7d", limit: 400 });
+  assert.deepEqual(v, { lane: undefined, tier: undefined, topic: "fees", source: undefined, q: "visa", range: "7d", limit: 400 });
   assert.equal(readFeedView({}, { topics: [], sources: [] }).range, "90d");
 });
 
@@ -49,6 +49,8 @@ test("links keep the view and reset paging when a filter changes", () => {
   assert.equal(viewHref(v, { tier: "news" }), "/updates?tier=news&topic=fees");
   assert.equal(viewHref(v, { limit: 120 }), "/updates?topic=fees&limit=120");
   assert.equal(viewHref(view(), {}), "/updates");
+  // Switching lanes drops the old lane's topic and source filters but keeps the rest.
+  assert.equal(viewHref({ ...v, tier: "official", lane: "immigration", source: "s1" }, { lane: "tax" }), "/updates?lane=tax&tier=official");
 });
 
 test("groups by day with friendly labels", () => {

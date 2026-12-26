@@ -13,11 +13,14 @@
     "db:seed": "node --env-file-if-exists=.env.local --import tsx scripts/seed.ts",
     "db:setup": "npm run db:migrate && npm run db:seed",
     "worker": "node --env-file-if-exists=.env.local --import tsx scripts/worker.ts",
-    "test:db": "ALLOW_PRIVATE_SOURCE_HOSTS=1 node --env-file-if-exists=.env.local --env-file-if-exists=.env.test --import tsx --test --test-concurrency=1 \"tests/**/*.test.ts\""
+    "test:db": "ALLOW_PRIVATE_SOURCE_HOSTS=1 node --env-file-if-exists=.env.local --env-file-if-exists=.env.test --import tsx --test --test-concurrency=1 \"tests/**/*.test.ts\"",
+    "admin:create": "node --env-file-if-exists=.env.local --import tsx scripts/create-admin.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.6.0",
     "@huggingface/transformers": "^4.3.2",
+    "@simplewebauthn/browser": "^14.2.0",
+    "@simplewebauthn/server": "^14.2.1",
     "html-to-image": "^1.11.13",
     "next": "16.3.4",
     "postgres": "^4.1.1",

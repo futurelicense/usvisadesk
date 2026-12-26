@@ -183,8 +183,9 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
   const subjectRef = useRef(item?.id ?? (design?.origin === "original" ? "original" : ""));
   const subjectCount = useRef(0);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const saving = useRef<Promise<void> | null>(null);
+  const saving = useRef<Promise<boolean> | null>(null);
   const resave = useRef(false);
+  const dirty = useRef(false);
   const stageRef = useRef<HTMLDivElement>(null);
   const workspaceRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{
@@ -240,16 +241,19 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
   // Some industries don't require the check; it's still offered and recorded.
   const canExport = verified || !industry.requireVerification;
 
+  // Keeps the lane in the address, so a reload uses the same industry's settings.
   const setUrl = useCallback((query: string) => {
-    window.history.replaceState(null, "", `/studio${query}`);
+    const lane = new URLSearchParams(window.location.search).get("lane");
+    const withLane = lane && !query.includes("lane=") ? `${query}${query ? "&" : "?"}lane=${encodeURIComponent(lane)}` : query;
+    window.history.replaceState(null, "", `/studio${withLane}`);
   }, []);
 
   // Saving --------------------------------------------------------------------
 
   const saveOnce = useCallback(
-    async (subject: string): Promise<void> => {
+    async (subject: string): Promise<boolean> => {
       const current = designRef.current;
-      if (!current) return;
+      if (!current) return true;
       setSaveState("saving");
       try {
         const id = draftIdRef.current;
@@ -260,7 +264,7 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
         });
         const data = await readJson<{ draft?: { id: string }; error?: string }>(res);
         if (!res.ok || !data?.draft) throw new Error(data?.error ?? `Couldn't save (HTTP ${res.status}).`);
-        if (subjectRef.current !== subject) return; // They opened something else meanwhile.
+        if (subjectRef.current !== subject) return false; // They opened something else meanwhile.
         if (!id) {
           const newId = data.draft.id;
           draftIdRef.current = newId;
@@ -268,12 +272,16 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
           setUrl(`?draft=${newId}`);
           if (current.origin === "update") setKnownDrafts((k) => ({ ...k, [current.itemId]: newId }));
         }
-        setSaveState("saved");
+        // An edit made during the save leaves a timer pending even if designRef hasn't caught up.
+        dirty.current = designRef.current !== current || saveTimer.current !== null;
+        setSaveState(dirty.current ? "unsaved" : "saved");
+        return true;
       } catch (error) {
         if (subjectRef.current === subject) {
           setSaveState("error");
           setNotice(error instanceof Error ? error.message : "Couldn't save the draft.");
         }
+        return false;
       }
     },
     [setUrl],
@@ -284,7 +292,7 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
    * the editor changes something, so opening an update doesn't create a draft by itself.
    * Edits made while a save is in flight are saved right after it.
    */
-  const flush = useCallback(async (): Promise<void> => {
+  const flush = useCallback(async (): Promise<boolean> => {
     if (saveTimer.current) {
       clearTimeout(saveTimer.current);
       saveTimer.current = null;
@@ -297,18 +305,20 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
     const run = (async () => {
       do {
         resave.current = false;
-        await saveOnce(subject);
-      } while (resave.current && subjectRef.current === subject);
+        if (!(await saveOnce(subject))) return false;
+      } while ((resave.current || dirty.current) && subjectRef.current === subject);
+      return true;
     })();
     saving.current = run;
     try {
-      await run;
+      return await run;
     } finally {
       saving.current = null;
     }
   }, [saveOnce]);
 
   const scheduleSave = useCallback(() => {
+    dirty.current = true;
     setSaveState("unsaved");
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => void flush(), SAVE_DELAY_MS);
@@ -340,7 +350,18 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
   }
 
   async function switchTo(next: { item: UpdateItem | null; design: Design; draftId: string | null; verifiedHash: string | null }) {
-    if (saveTimer.current || saving.current) await flush();
+    if (dirty.current || saving.current || saveTimer.current) {
+      if (!(await flush())) {
+        // A save that keeps failing (a deleted draft, say) mustn't trap the editor here.
+        const discard = window.confirm("This draft couldn't be saved. Discard the unsaved changes and open the other one?");
+        if (!discard) return false;
+      }
+    }
+    if (saveTimer.current) {
+      clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+    }
+    dirty.current = false;
     subjectCount.current += 1;
     subjectRef.current = next.item?.id ?? `original-${subjectCount.current}`;
     designRef.current = next.design;
@@ -354,25 +375,27 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
     setSelected(null);
     setEditing(null);
     setNotice(null);
+    return true;
   }
 
   async function openItem(next: UpdateItem) {
+    if (next.id === item?.id) return;
     const existing = knownDrafts[next.id];
     if (existing) {
       const res = await fetch(`/api/drafts/${existing}`);
       const data = await readJson<{ draft?: StudioDraft }>(res);
       if (res.ok && data?.draft) {
-        await switchTo({ item: next, design: data.draft.design, draftId: data.draft.id, verifiedHash: data.draft.verifiedHash });
+        if (!(await switchTo({ item: next, design: data.draft.design, draftId: data.draft.id, verifiedHash: data.draft.verifiedHash }))) return;
         setUrl(`?draft=${data.draft.id}`);
         return;
       }
     }
-    await switchTo({ item: next, design: createDraft(next, brand, industry), draftId: null, verifiedHash: null });
+    if (!(await switchTo({ item: next, design: createDraft(next, brand, industry), draftId: null, verifiedHash: null }))) return;
     setUrl(`?update=${next.id}`);
   }
 
   async function newOriginal() {
-    await switchTo({ item: null, design: createOriginalDraft(brand, industry), draftId: null, verifiedHash: null });
+    if (!(await switchTo({ item: null, design: createOriginalDraft(brand, industry), draftId: null, verifiedHash: null }))) return;
     setUrl("?new=1");
   }
 
@@ -696,7 +719,7 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
     setNotice(null);
     try {
       // Saving first means the confirmation always refers to stored content.
-      await flush();
+      if (!(await flush())) throw new Error("Save failed. Retry saving before confirming this draft.");
       const id = draftIdRef.current;
       if (!id) throw new Error("Couldn't save the draft, so it can't be confirmed yet.");
       const res = await fetch(`/api/drafts/${id}/verify`, {
@@ -736,6 +759,8 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
       link.href = dataUrl;
       link.click();
       setNotice("PNG downloaded.");
+      // The Library lists downloaded posts as published.
+      if (draftIdRef.current) void fetch(`/api/drafts/${draftIdRef.current}/publish`, { method: "POST" }).catch(() => null);
     } catch {
       setNotice("Export failed. Please try again.");
     } finally {
@@ -748,6 +773,7 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
     try {
       await navigator.clipboard.writeText(buildCaption(design, item));
       setNotice("Caption copied.");
+      if (draftIdRef.current) void fetch(`/api/drafts/${draftIdRef.current}/publish`, { method: "POST" }).catch(() => null);
     } catch {
       setNotice("Couldn't copy. Your browser blocked clipboard access.");
     }
@@ -765,7 +791,7 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
     idle: "Not saved yet. Your first change saves a draft.",
     unsaved: "Unsaved changes…",
     saving: "Saving…",
-    saved: "Saved to drafts",
+    saved: "Saved to Library",
     error: "Not saved",
   };
   const isOriginal = design?.origin === "original";
@@ -776,7 +802,7 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
       <header className="studio-bar">
         <div className="studio-title">
           <Link href="/updates" className="studio-back">
-            ← Updates
+            <img src="/syntra-mark.png" alt="" width={24} height={24} /> ← Today
           </Link>
           <h1>Studio</h1>
           <span className="studio-workspace">{workspaceName}</span>
@@ -787,8 +813,8 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
               {saveLabel[saveState]}
             </span>
           ) : null}
-          <Link href="/drafts" className="studio-back">
-            Drafts
+          <Link href="/library" className="studio-back">
+            Library
           </Link>
           <button type="button" className="ai-button" onClick={() => void newOriginal()}>
             Create post
