@@ -1,6 +1,7 @@
 /** Lanes, payments, Google sign-in and infographics against a real database. Run with: npm run test:db */
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
+import { getActivity } from "../src/server/activity";
 import { applyCharge, getBilling } from "../src/server/billing";
 import { sql } from "../src/server/db";
 import { getNicheBySlug, nicheSources } from "../src/server/feed";
@@ -131,7 +132,7 @@ describe("infographics", () => {
 
     assert.equal(await getInfographic(stranger.workspace.id, made.id), null);
     assert.equal(await saveInfographic(stranger, made.id, { title: "hijacked" }), null);
-    assert.equal(await markPublished(stranger, "infographic", made.id), false);
+    assert.equal(await markPublished(stranger, "infographic", made.id), null);
     assert.equal(await deleteInfographic(stranger, made.id), false);
     assert.equal((await listInfographics(stranger.workspace.id)).length, 0);
 
@@ -139,7 +140,11 @@ describe("infographics", () => {
     assert.equal(saved?.title, "Fees");
     const list = await saveInfographic(owner, made.id, { ...made.spec, template: "list", title: "Three changes" });
     assert.equal(list?.title, "Three changes");
-    assert.equal(await markPublished(owner, "infographic", made.id), true);
+    assert.deepEqual(await markPublished(owner, "infographic", made.id), { first: true });
+    assert.deepEqual(await markPublished(owner, "infographic", made.id), { first: false });
+    const activity = await getActivity(owner.workspace.id);
+    assert.equal(activity.weeks.at(-1), 1);
+    assert.equal(activity.published, 1);
     assert.ok((await getInfographic(owner.workspace.id, made.id))?.publishedAt);
     assert.equal(await deleteInfographic(owner, made.id), true);
     assert.equal(await getInfographic(owner.workspace.id, made.id), null);

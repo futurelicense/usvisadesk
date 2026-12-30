@@ -11,7 +11,7 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
     { href: "/updates", label: "Today", icon: "today" },
     { href: "/studio?new=1", label: "Studio", icon: "studio", also: ["/studio", "/infographic"] },
     { href: "/library", label: "Library", icon: "library", also: ["/drafts", "/saved"] },
-    { href: "/workspace", label: "Settings", icon: "settings", also: ["/billing"] },
+    { href: "/workspace", label: "Settings", icon: "settings", also: ["/billing", "/me"] },
     ...(user.isPlatformAdmin ? [{ href: "/admin", label: "Admin", icon: "admin" as const }] : []),
   ];
   const banner =

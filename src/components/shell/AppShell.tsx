@@ -7,6 +7,7 @@ import { createPortal } from "react-dom";
 import { signOut } from "@/app/actions/auth";
 import { Icon, type IconName } from "./icons";
 import { Logo } from "./Logo";
+import { buzz } from "./celebrate";
 import { useIsClient } from "./useClient";
 
 export interface ShellLink {
@@ -33,6 +34,9 @@ function initials(name: string, email: string): string {
   return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? "")).toUpperCase() || "?";
 }
 
+const tourName = (href: string) => (href === "/library" ? "library" : undefined);
+const ME: ShellLink = { href: "/me", label: "Me", icon: "me", also: ["/workspace", "/billing"] };
+
 const isActive = (pathname: string, link: ShellLink) =>
   [link.href, ...(link.also ?? [])].some((h) => {
     const path = h.split("?")[0];
@@ -49,11 +53,33 @@ export function AppShell({ links, user, context, banner, showMake = true, childr
   const makeButton = useRef<HTMLButtonElement | null>(null);
   const mounted = useIsClient();
   const makeTitle = useId();
+  const [tucked, setTucked] = useState(false);
+
+  // On phones the bottom bar slides away while reading down the page and comes back on the way up.
+  useEffect(() => {
+    let last = window.scrollY;
+    let frame = 0;
+    const onScroll = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const y = window.scrollY;
+        if (Math.abs(y - last) < 8) return;
+        setTucked(y > last && y > 120);
+        last = y;
+      });
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      cancelAnimationFrame(frame);
+    };
+  }, []);
 
   if (lastPath !== pathname) {
     setLastPath(pathname);
     setMenu(false);
     setMake(false);
+    setTucked(false);
   }
 
   useEffect(() => {
@@ -98,7 +124,7 @@ export function AppShell({ links, user, context, banner, showMake = true, childr
             const active = isActive(pathname, link);
             return (
               <li key={link.href}>
-                <Link href={link.href} className={active ? "active" : undefined} aria-current={active ? "page" : undefined} title={link.label}>
+                <Link href={link.href} className={active ? "active" : undefined} aria-current={active ? "page" : undefined} title={link.label} data-tour={tourName(link.href)}>
                   <Icon name={link.icon} />
                   <span className="s-rail-label">{link.label}</span>
                 </Link>
@@ -107,7 +133,7 @@ export function AppShell({ links, user, context, banner, showMake = true, childr
           })}
         </ul>
         {showMake ? (
-          <button type="button" className="s-rail-make" title="Make something" onClick={(e) => openMake(e.currentTarget)}>
+          <button type="button" className="s-rail-make" title="Make something" data-tour="make" onClick={(e) => openMake(e.currentTarget)}>
             <Icon name="plus" />
             <span className="visually-hidden">Make something</span>
           </button>
@@ -117,6 +143,7 @@ export function AppShell({ links, user, context, banner, showMake = true, childr
             type="button"
             ref={menuButton}
             className="s-avatar"
+            data-tour="me"
             aria-expanded={menu}
             aria-haspopup="menu"
             onClick={() => setMenu((m) => !m)}
@@ -132,6 +159,9 @@ export function AppShell({ links, user, context, banner, showMake = true, childr
                 <span>{user.email}</span>
                 <span className="s-account-ctx">{context}</span>
               </div>
+              <Link href="/me" role="menuitem">
+                Your progress
+              </Link>
               <Link href="/workspace" role="menuitem">
                 Settings
               </Link>
@@ -158,7 +188,7 @@ export function AppShell({ links, user, context, banner, showMake = true, childr
         {children}
       </div>
 
-      <nav className="s-bottom" aria-label="Main">
+      <nav className={`s-bottom${tucked && !make ? " tucked" : ""}`} aria-label="Main" onClick={(e) => (e.target as HTMLElement).closest("a, button") && buzz(6)}>
         {primary.slice(0, 2).map((link) => {
           const active = isActive(pathname, link);
           return (
@@ -169,7 +199,7 @@ export function AppShell({ links, user, context, banner, showMake = true, childr
           );
         })}
         {showMake ? (
-          <button type="button" className="s-bottom-make" onClick={(e) => openMake(e.currentTarget)}>
+          <button type="button" className="s-bottom-make" data-tour="make" onClick={(e) => openMake(e.currentTarget)}>
             <Icon name="plus" size={18} />
             <span>Make</span>
           </button>
@@ -177,6 +207,7 @@ export function AppShell({ links, user, context, banner, showMake = true, childr
         {primary[2] ? (
           <Link
             href={primary[2].href}
+            data-tour={tourName(primary[2].href)}
             className={isActive(pathname, primary[2]) ? "active" : undefined}
             aria-current={isActive(pathname, primary[2]) ? "page" : undefined}
           >
@@ -185,7 +216,7 @@ export function AppShell({ links, user, context, banner, showMake = true, childr
           </Link>
         ) : null}
         {settings ? (
-          <Link href={settings.href} className={isActive(pathname, settings) ? "active" : undefined} aria-current={isActive(pathname, settings) ? "page" : undefined}>
+          <Link href="/me" data-tour="me" className={isActive(pathname, ME) ? "active" : undefined} aria-current={isActive(pathname, ME) ? "page" : undefined}>
             <Icon name="me" />
             <span>Me</span>
           </Link>

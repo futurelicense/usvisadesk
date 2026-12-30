@@ -16,6 +16,7 @@ import {
   type InfoTemplate,
 } from "@/lib/infographic";
 import { InfoCanvas, type InfoBlock } from "./InfoCanvas";
+import { celebrateResponse } from "@/components/shell/celebrate";
 
 const SIZE = 1080;
 const SAVE_DELAY_MS = 800;
@@ -186,7 +187,7 @@ export function InfographicMaker({ initial, id: initialId, updateId, lane, sourc
   async function markPublished() {
     dirty.current = dirty.current || !idRef.current;
     if (await saveNow()) {
-      if (idRef.current) await fetch(`/api/infographics/${idRef.current}/publish`, { method: "POST" }).catch(() => null);
+      if (idRef.current) await celebrateResponse(await fetch(`/api/infographics/${idRef.current}/publish`, { method: "POST" }).catch(() => null));
     }
   }
 

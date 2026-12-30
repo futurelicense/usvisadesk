@@ -1,0 +1,258 @@
+/* The infographic canvas, shared by the maker, the landing page and the tour. */
+/* The infographic ----------------------------------------------------------- */
+
+.ic {
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+  width: 1080px;
+  height: 1080px;
+  padding: 72px;
+  overflow: hidden;
+  border-radius: 24px;
+  background: #fafcff;
+  color: #0f172a;
+  font-family: var(--font-display);
+}
+
+.ic-title {
+  margin: 0;
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+}
+
+.ic-block {
+  position: relative;
+  border-radius: 20px;
+}
+
+.ic-block.selectable {
+  cursor: pointer;
+  outline: 3px dashed transparent;
+  outline-offset: 12px;
+}
+
+.ic-block.selectable:hover {
+  outline-color: #cbd5e1;
+}
+
+.ic-block.selected {
+  outline: 4px solid var(--royal) !important;
+  outline-offset: 14px;
+}
+
+.ic-flag {
+  position: absolute;
+  top: -40px;
+  left: 0;
+  padding: 2px 10px;
+  border: 2px solid var(--royal);
+  border-radius: 6px;
+  background: #eaf1fe;
+  color: var(--royal);
+  font-family: var(--font-mono);
+  font-size: 18px;
+}
+
+.ic-hero {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.ic-hero strong,
+.ic-split strong {
+  font-weight: 600;
+  line-height: 0.95;
+  letter-spacing: -0.04em;
+}
+
+.ic-note {
+  font-family: var(--font-mono);
+  font-size: 26px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ic-stat-label {
+  margin: 20px 0 0;
+  max-width: 880px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+.ic-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 40px;
+}
+
+.ic-split div {
+  display: grid;
+  gap: 12px;
+  padding-top: 24px;
+  border-top: 6px solid var(--accent);
+}
+
+.ic-split div + div {
+  border-top-color: #cbd5e1;
+}
+
+.ic-split span {
+  font-family: var(--font-mono);
+  color: #475569;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.ic [data-chart] {
+  flex: 1;
+  min-height: 0;
+  padding: 32px;
+  border: 2px dashed #cbd5e1;
+  background: #ffffff;
+}
+
+.ic-heading {
+  margin: 0 0 24px;
+  font-family: var(--font-mono);
+  font-size: 24px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #334155;
+}
+
+.ic-bars {
+  display: grid;
+  gap: 22px;
+}
+
+.ic-bar {
+  display: grid;
+  grid-template-columns: 220px 1fr 140px;
+  align-items: center;
+  gap: 24px;
+  font-family: var(--font-mono);
+  font-size: calc(26px * var(--k));
+}
+
+.ic-bar-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-transform: uppercase;
+}
+
+.ic-bar-track {
+  height: calc(36px * var(--k));
+  border-radius: 8px;
+  background: #eef2f7;
+}
+
+.ic-bar-track span {
+  display: block;
+  height: 100%;
+  border-radius: 8px;
+}
+
+.ic-bar-value {
+  text-align: right;
+}
+
+.ic-steps {
+  position: relative;
+  display: grid;
+  gap: 30px;
+  margin: 0;
+  padding: 0 0 0 48px;
+  list-style: none;
+}
+
+.ic-steps::before {
+  content: "";
+  position: absolute;
+  top: 12px;
+  bottom: 12px;
+  left: 11px;
+  width: 3px;
+  background: #e2e8f0;
+}
+
+.ic-steps li {
+  position: relative;
+  display: grid;
+  gap: 4px;
+}
+
+.ic-step-dot {
+  position: absolute;
+  top: 8px;
+  left: -48px;
+  width: 26px;
+  height: 26px;
+  border: 5px solid #ffffff;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.ic-step-when {
+  font-family: var(--font-mono);
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.ic-step-text {
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.ic-list {
+  display: grid;
+  gap: 26px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ic-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 24px;
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.ic-list-n {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  color: #ffffff;
+  font-family: var(--font-mono);
+  font-size: 28px;
+}
+
+.ic-empty-chart {
+  margin: 0;
+  color: #94a3b8;
+  font-size: 26px;
+}
+
+.ic [data-footer] {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  margin-top: auto;
+  padding-top: 24px;
+  border-top: 2px solid #e2e8f0;
+  color: #475569;
+  font-family: var(--font-mono);
+  font-size: 20px;
+}

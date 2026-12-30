@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { isSameOrigin } from "@/lib/request";
+import { getActivity } from "@/server/activity";
 import { markPublished } from "@/server/infographics";
 import { apiWorkspace } from "@/server/workspace";
 
@@ -8,7 +9,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!isSameOrigin(request)) return NextResponse.json({ error: "Not allowed." }, { status: 403 });
   const ctx = await apiWorkspace();
   if (!ctx) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
-  return (await markPublished(ctx, "draft", (await params).id))
-    ? NextResponse.json({ ok: true })
-    : NextResponse.json({ error: "Not found." }, { status: 404 });
+  const result = await markPublished(ctx, "draft", (await params).id);
+  if (!result) return NextResponse.json({ error: "Not found." }, { status: 404 });
+  // The weekly count lets the app celebrate the first share of each piece.
+  return NextResponse.json({ ok: true, first: result.first, activity: await getActivity(ctx.workspace.id) });
 }

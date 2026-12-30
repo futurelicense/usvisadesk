@@ -157,3 +157,14 @@ export async function staleSources(sourceIds: string[]): Promise<{ name: string;
             or last_success_at < now() - make_interval(mins => refresh_minutes * 3))
      order by name`;
 }
+
+/** Public numbers for the landing page: what the platform is watching right now. */
+export async function platformStats(): Promise<{ week: number; sources: number; official: number }> {
+  const [row] = await sql<{ week: number; sources: number; official: number }[]>`
+    select
+      (select count(*)::int from updates where published_at > now() - interval '7 days') as week,
+      (select count(*)::int from sources where status = 'active') as sources,
+      (select count(*)::int from sources where status = 'active' and tier = 'official') as official
+  `;
+  return row ?? { week: 0, sources: 0, official: 0 };
+}

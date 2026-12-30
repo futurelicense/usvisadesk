@@ -1,3 +1,4 @@
+import "./info-canvas.css";
 import { BAR_ORDER, INFO_COLORS, type InfoSpec } from "@/lib/infographic";
 
 export type InfoBlock = "stat" | "chart" | "footer";

@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { TodayFeed, type FeedEntry } from "@/components/today/TodayFeed";
 import { JumpTo } from "@/components/today/JumpTo";
+import { TodayHero } from "@/components/today/TodayHero";
+import { AppTour } from "@/components/tour/AppTour";
+import { getActivity } from "@/server/activity";
 import { Icon } from "@/components/shell/icons";
 import { isAiConfigured } from "@/lib/studio/ai-draft";
 import { applyView, countBy, groupByDay, PAGE_SIZE, RANGES, readFeedView, timeAgo, viewHref } from "@/lib/feed-view";
@@ -27,16 +30,20 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const references = sources.filter((s) => s.connector === "reference");
 
   const view = readFeedView(params, { topics: lane.topics.map((t) => t.slug), sources: feedSources.map((s) => s.id), lane: laneSlug });
-  const [all, saved, stale, drafts] = await Promise.all([
+  const [all, saved, stale, drafts, activity] = await Promise.all([
     nicheFeed(lane, { sourceIds: followed, days: 90, limit: 600 }),
     bookmarkIds(workspace.id),
     staleSources(feedSources.map((s) => s.id)),
     listDrafts(workspace.id),
+    getActivity(workspace.id),
   ]);
   const now = new Date();
   const draftFor = new Map(drafts.filter((d) => d.updateId).map((d) => [d.updateId!, d.id]));
 
   const items = applyView(all, view, now);
+  const dayAgo = now.getTime() - 86400000;
+  const newToday = all.filter((i) => new Date(i.publishedAt).getTime() > dayAgo).length;
+  const officialWeek = all.filter((i) => i.sourceTier === "official" && new Date(i.publishedAt).getTime() > now.getTime() - 7 * 86400000).length;
   const tierCounts = countBy(applyView(all, view, now, "tier"), (i) => [i.sourceTier]);
   const tierTotal = applyView(all, view, now, "tier").length;
   const topicCounts = countBy(applyView(all, view, now, "topic"), (i) => i.tags);
@@ -67,9 +74,10 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
 
   return (
     <div className="today">
+      <AppTour />
       <header className="t-bar">
         <div className="t-bar-row">
-          <nav className="t-lanes" aria-label="Industries you follow">
+          <nav className="t-lanes" aria-label="Industries you follow" data-tour="lanes">
             {niches.map((n) => {
               const active = n.id === lane.id;
               return (
@@ -107,7 +115,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
 
       <div className="t-wrap">
         <div className="t-col">
-          <div className="t-filters">
+          <TodayHero name={ctx.user.name} lane={lane.name} today={newToday} official={officialWeek} weeks={activity.weeks} />
+          <div className="t-filters" data-tour="filters">
             <div className="t-tabs" role="tablist" aria-label="Source type">
               {(
                 [

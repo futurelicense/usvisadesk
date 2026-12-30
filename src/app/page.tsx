@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Icon } from "@/components/shell/icons";
+import { InfoCanvas } from "@/components/infographic/InfoCanvas";
+import { HeroDemo } from "@/components/landing/HeroDemo";
 import { Logo } from "@/components/shell/Logo";
+import { specFromUpdate } from "@/lib/infographic";
+import { cleanBody } from "@/lib/studio/draft";
 import { PLAN_LABEL, TRIAL_DAYS } from "@/lib/billing";
 import { timeAgo } from "@/lib/feed-view";
 import { getCurrentUser } from "@/server/auth";
-import { listNiches, nicheFeed, nicheSources } from "@/server/feed";
+import { listNiches, nicheFeed, nicheSources, platformStats } from "@/server/feed";
 import "./landing.css";
 
 export const dynamic = "force-dynamic";
@@ -53,20 +57,33 @@ const PLAN_FEATURES = [
 
 /** The public landing page, with a live sample of what's on the desk right now. */
 export default async function Home() {
-  const [user, niches] = await Promise.all([getCurrentUser(), listNiches()]);
+  const [user, niches, stats] = await Promise.all([getCurrentUser(), listNiches(), platformStats().catch(() => null)]);
   const sample = niches.find((n) => n.slug === "immigration") ?? niches[0];
-  let items: { id: string; title: string; sourceName: string; sourceTier: "official" | "news"; publishedAt: string }[] = [];
+  let items: { id: string; title: string; summary: string; sourceName: string; sourceTier: "official" | "news"; publishedAt: string }[] = [];
   if (sample) {
     const sources = (await nicheSources(sample.id)).filter((s) => s.isDefault);
-    items = (await nicheFeed(sample, { sourceIds: sources.map((s) => s.id), limit: 40, days: 30 })).slice(0, 3);
+    const feed = await nicheFeed(sample, { sourceIds: sources.map((s) => s.id), limit: 40, days: 30 });
+    // Lead with an update that has a real summary, so the demo has something to show.
+    const lead = feed.find((i) => (i.summary ?? "").length > 80) ?? feed[0];
+    items = lead ? [lead, ...feed.filter((i) => i.id !== lead.id)].slice(0, 3) : [];
   }
   const now = new Date();
   if (!items.length) {
     items = [
-      { id: "a", title: "Your first official update appears here as soon as it’s published", sourceName: "Official source", sourceTier: "official", publishedAt: now.toISOString() },
-      { id: "b", title: "Reported news from trusted outlets sits right next to it", sourceName: "Trusted outlet", sourceTier: "news", publishedAt: now.toISOString() },
+      { id: "a", title: "Agency raises the annual filing fee to $715 from March 1", summary: "The new fee applies to filings postmarked on or after March 1. Requests sent before then keep the old fee.", sourceName: "Official source", sourceTier: "official", publishedAt: now.toISOString() },
+      { id: "b", title: "Processing times fall to 4.2 months as backlog clears", summary: "", sourceName: "Trusted outlet", sourceTier: "news", publishedAt: now.toISOString() },
+      { id: "c", title: "New online portal opens for renewals", summary: "", sourceName: "Official source", sourceTier: "official", publishedAt: now.toISOString() },
     ];
   }
+  const demo = items.map((i) => ({
+    id: i.id,
+    title: i.title,
+    summary: cleanBody(i.summary ?? "").slice(0, 180),
+    sourceName: i.sourceName.split(" · ")[0],
+    sourceTier: i.sourceTier,
+    when: timeAgo(i.publishedAt, now),
+  }));
+  const spec = specFromUpdate(items[0], "Your brand");
   const start = user ? "/updates" : "/signup";
 
   return (
@@ -74,6 +91,7 @@ export default async function Home() {
       <header className="lp-nav">
         <Logo />
         <nav aria-label="Site">
+          <Link href="/tour">Tour</Link>
           <a href="#how">How it works</a>
           <a href="#pricing">Pricing</a>
           {user ? (
@@ -108,54 +126,41 @@ export default async function Home() {
               <Link href={start} className="s-btn primary lg">
                 {user ? "Open your desk" : "Start free"}
               </Link>
-              <a href="#how" className="s-btn lg">
-                See how it works
-              </a>
+              <Link href="/tour" className="s-btn lg lp-tour-btn">
+                <span className="lp-play" aria-hidden>
+                  ▶
+                </span>{" "}
+                Take the 60-second tour
+              </Link>
             </div>
             <p className="lp-fine s-mono">
               {TRIAL_DAYS}-day free trial · every feature unlocked · then {PLAN_LABEL}
             </p>
           </div>
 
-          <div className="lp-demo" aria-label="A sample of the desk">
-            <div className="lp-demo-head s-mono">
-              <span>
-                <span className="lp-live" aria-hidden /> {sample?.name ?? "Your industry"}
-              </span>
-              <span>Updated {timeAgo(items[0].publishedAt, now)}</span>
-            </div>
-            <ol className="lp-demo-list">
-              {items.map((item, i) => (
-                <li key={item.id} className={i === 1 ? "lifted" : undefined}>
-                  <span className="lp-demo-meta">
-                    <span className={`s-tag ${item.sourceTier === "official" ? "official" : "reported"}`}>
-                      {item.sourceTier === "official" ? "Official" : "Reported"}
-                    </span>
-                    <span className="s-mono">
-                      {item.sourceName.split(" · ")[0]} · {timeAgo(item.publishedAt, now)}
-                    </span>
-                    {i === 1 ? <span className="lp-drag s-mono">↘ Dragging</span> : <Icon name="drag" size={16} className="lp-grip" />}
-                  </span>
-                  <span className="lp-demo-title">{item.title}</span>
-                </li>
-              ))}
-            </ol>
-            <div className="lp-tray">
-              <div className="lp-tray-head s-mono">
-                <span>Make tray</span>
-                <span className="lp-tray-drop">Drop to start</span>
-              </div>
-              <div className="lp-tray-row">
-                <span>
-                  <Icon name="post" size={18} /> Post
-                </span>
-                <span className="active">
-                  <Icon name="chart" size={18} /> Infographic
-                </span>
-              </div>
-            </div>
-          </div>
+          <HeroDemo items={demo} lane={sample?.name ?? "Your industry"} />
         </section>
+
+        {stats && stats.week > 0 ? (
+          <section className="lp-stats" aria-label="Syntra right now">
+            <div>
+              <strong>{stats.week.toLocaleString()}</strong>
+              <span>updates tracked this week</span>
+            </div>
+            <div>
+              <strong>{stats.sources}</strong>
+              <span>live sources checked all day</span>
+            </div>
+            <div>
+              <strong>{stats.official}</strong>
+              <span>official sources, straight from the source</span>
+            </div>
+            <div>
+              <strong>{niches.length}</strong>
+              <span>industries ready to follow</span>
+            </div>
+          </section>
+        ) : null}
 
         <section className="lp-steps" id="how" aria-labelledby="how-title">
           <h2 id="how-title" className="visually-hidden">
@@ -186,6 +191,58 @@ export default async function Home() {
               </div>
             ))}
           </div>
+        </section>
+
+        <section className="lp-section" aria-labelledby="make-title">
+          <div className="lp-section-head">
+            <p className="s-eyebrow">What you’ll make</p>
+            <h2 id="make-title">One update. Three ways to share it.</h2>
+          </div>
+          <div className="lp-make">
+            <figure className="lp-make-card">
+              <div className="lp-make-post">
+                <span className="lp-make-who">
+                  <i>Y</i> <strong>Your brand</strong>
+                </span>
+                <p>
+                  Heads up 👋 {items[0].title}
+                  <br />
+                  <br />
+                  <span className="s-mono">Source: {demo[0].sourceName}</span>
+                </p>
+              </div>
+              <figcaption>
+                <Icon name="post" size={18} /> <strong>Post</strong> A caption drafted from the source
+              </figcaption>
+            </figure>
+            <figure className="lp-make-card">
+              <div className="lp-make-info" aria-hidden>
+                <div>
+                  <InfoCanvas spec={spec} clean />
+                </div>
+              </div>
+              <figcaption>
+                <Icon name="chart" size={18} /> <strong>Infographic</strong> A 1080px PNG in your colors
+              </figcaption>
+            </figure>
+            <figure className="lp-make-card">
+              <div className="lp-make-chat">
+                <div>
+                  <strong>{items[0].title}</strong>
+                  <small>Source: {demo[0].sourceName}</small>
+                  <em className="s-mono">✓✓</em>
+                </div>
+              </div>
+              <figcaption>
+                <Icon name="whatsapp" size={18} /> <strong>WhatsApp</strong> Straight to your groups and status
+              </figcaption>
+            </figure>
+          </div>
+          <p className="lp-make-cta">
+            <Link href="/tour" className="s-btn primary lg">
+              Try it in the tour
+            </Link>
+          </p>
         </section>
 
         {niches.length ? (
@@ -235,9 +292,14 @@ export default async function Home() {
             <h2>Your desk, without the noise.</h2>
             <p>Pick your industries and make your first post in under a minute.</p>
           </div>
-          <Link href={start} className="s-btn lg">
-            Start free
-          </Link>
+          <div className="lp-cta-actions">
+            <Link href={start} className="s-btn lg">
+              Start free
+            </Link>
+            <Link href="/tour" className="lp-cta-tour">
+              Or take the tour first →
+            </Link>
+          </div>
         </section>
       </main>
 

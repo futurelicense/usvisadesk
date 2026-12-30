@@ -42,6 +42,7 @@ import { Canvas, type CanvasInteraction } from "./Canvas";
 import { ImagePrepDialog, type PrepSource } from "./ImagePrepDialog";
 import { ACCEPTED_TYPES } from "@/lib/studio/image-client";
 import type { DesignImage } from "@/lib/studio/types";
+import { celebrateResponse } from "@/components/shell/celebrate";
 
 type QueueTab = "official" | "news" | "enforcement";
 type SaveState = "idle" | "unsaved" | "saving" | "saved" | "error";
@@ -760,7 +761,7 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
       link.click();
       setNotice("PNG downloaded.");
       // The Library lists downloaded posts as published.
-      if (draftIdRef.current) void fetch(`/api/drafts/${draftIdRef.current}/publish`, { method: "POST" }).catch(() => null);
+      if (draftIdRef.current) void fetch(`/api/drafts/${draftIdRef.current}/publish`, { method: "POST" }).catch(() => null).then(celebrateResponse);
     } catch {
       setNotice("Export failed. Please try again.");
     } finally {
@@ -773,7 +774,7 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
     try {
       await navigator.clipboard.writeText(buildCaption(design, item));
       setNotice("Caption copied.");
-      if (draftIdRef.current) void fetch(`/api/drafts/${draftIdRef.current}/publish`, { method: "POST" }).catch(() => null);
+      if (draftIdRef.current) void fetch(`/api/drafts/${draftIdRef.current}/publish`, { method: "POST" }).catch(() => null).then(celebrateResponse);
     } catch {
       setNotice("Couldn't copy. Your browser blocked clipboard access.");
     }

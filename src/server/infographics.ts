@@ -83,11 +83,18 @@ export async function deleteInfographic(ctx: WorkspaceContext, id: string): Prom
 }
 
 /** Marks a post or infographic as published (downloaded or shared). The first time sticks. */
-export async function markPublished(ctx: WorkspaceContext, kind: "draft" | "infographic", id: string): Promise<boolean> {
-  if (!isId(id)) return false;
+/** Marks a post or infographic shared. Returns null when it isn't this workspace's, and whether this was the first share. */
+export async function markPublished(ctx: WorkspaceContext, kind: "draft" | "infographic", id: string): Promise<{ first: boolean } | null> {
+  if (!isId(id)) return null;
   const rows =
     kind === "draft"
-      ? await sql`update drafts set published_at = coalesce(published_at, now()) where id = ${id} and workspace_id = ${ctx.workspace.id} returning id`
-      : await sql`update infographics set published_at = coalesce(published_at, now()) where id = ${id} and workspace_id = ${ctx.workspace.id} returning id`;
-  return rows.length > 0;
+      ? await sql<{ first: boolean }[]>`
+          update drafts d set published_at = coalesce(d.published_at, now())
+            from (select id, published_at is null as first from drafts where id = ${id} and workspace_id = ${ctx.workspace.id} for update) old
+           where d.id = old.id returning old.first`
+      : await sql<{ first: boolean }[]>`
+          update infographics i set published_at = coalesce(i.published_at, now())
+            from (select id, published_at is null as first from infographics where id = ${id} and workspace_id = ${ctx.workspace.id} for update) old
+           where i.id = old.id returning old.first`;
+  return rows[0] ? { first: rows[0].first } : null;
 }

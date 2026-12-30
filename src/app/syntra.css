@@ -710,6 +710,7 @@
     position: fixed;
     inset: auto 0 0 0;
     z-index: 30;
+    transition: transform 260ms var(--ease);
     display: grid;
     grid-template-columns: repeat(5, 1fr);
     align-items: center;
@@ -740,6 +741,34 @@
 
   .s-bottom a.active svg {
     color: var(--royal);
+  }
+
+  .s-bottom.tucked {
+    transform: translateY(calc(100% + 2px));
+  }
+
+  .s-bottom a,
+  .s-bottom button {
+    position: relative;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 120ms var(--ease);
+  }
+
+  .s-bottom a:active,
+  .s-bottom button:active {
+    transform: scale(0.9);
+  }
+
+  .s-bottom a.active::before {
+    content: "";
+    position: absolute;
+    top: -0.36rem;
+    left: 30%;
+    right: 30%;
+    height: 3px;
+    border-radius: 0 0 3px 3px;
+    background: var(--gradient);
+    animation: s-tab-in 260ms var(--ease);
   }
 
   .s-bottom-make {
@@ -777,5 +806,280 @@
 
   .s-body {
     padding: 1rem 1rem 3rem;
+  }
+}
+
+/* Toasts and celebrations ------------------------------------------------------ */
+
+.s-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(1.25rem + env(safe-area-inset-bottom));
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  padding: 0.7rem 1.1rem 0.7rem 0.75rem;
+  border-radius: 999px;
+  background: var(--navy);
+  color: var(--white);
+  box-shadow: 0 18px 40px -12px rgba(15, 23, 42, 0.5);
+  transform: translateX(-50%);
+  animation: s-toast-in 360ms cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+
+.s-toast > div {
+  display: grid;
+  gap: 0.05rem;
+}
+
+.s-toast strong {
+  font-size: 0.95rem;
+}
+
+.s-toast span {
+  font-size: 0.82rem;
+  opacity: 0.82;
+}
+
+.s-toast:not(:has(svg)) {
+  padding-left: 1.1rem;
+}
+
+.s-toast.out {
+  opacity: 0;
+  transform: translate(-50%, 12px);
+  transition: opacity 260ms, transform 260ms;
+}
+
+@keyframes s-toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 24px) scale(0.92);
+  }
+}
+
+.s-confetti {
+  position: fixed;
+  inset: 0;
+  z-index: 119;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+}
+
+@media (max-width: 860px) {
+  .s-toast {
+    bottom: calc(5rem + env(safe-area-inset-bottom));
+  }
+}
+
+@keyframes s-tab-in {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@media (max-width: 860px) {
+  body {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button,
+  a {
+    touch-action: manipulation;
+  }
+
+  /* 16px or more stops iPhones zooming into fields on focus. */
+  input,
+  textarea,
+  select {
+    font-size: max(16px, 1em);
+  }
+}
+
+/* Full-screen (home screen) mode: keep content clear of the notch. */
+.s-main {
+  padding-top: env(safe-area-inset-top);
+}
+
+/* Loading skeletons ----------------------------------------------------------- */
+
+.s-skel {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 62rem;
+  padding: 1.5rem 2rem;
+}
+
+.s-skel i {
+  display: block;
+  height: 5.25rem;
+  border-radius: var(--radius-md);
+  background: linear-gradient(90deg, var(--white) 0%, var(--ice-deep) 40%, var(--white) 80%) 0 0 / 300% 100%;
+  animation: s-shimmer 1.3s ease-in-out infinite;
+}
+
+.s-skel i.bar {
+  width: min(22rem, 70%);
+  height: 2.25rem;
+  border-radius: 999px;
+}
+
+.s-skel i.tall {
+  height: 11rem;
+}
+
+.s-skel.grid {
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+}
+
+@keyframes s-shimmer {
+  to {
+    background-position: -150% 0;
+  }
+}
+
+@media (max-width: 860px) {
+  .s-skel {
+    padding: 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .s-skel i {
+    animation: none;
+  }
+}
+
+/* Guided tour ------------------------------------------------------------------ */
+
+.tour {
+  position: fixed;
+  inset: 0;
+  z-index: 140;
+}
+
+.tour-shade {
+  position: absolute;
+  inset: 0;
+}
+
+.tour-hole {
+  position: fixed;
+  border-radius: 14px;
+  box-shadow: 0 0 0 9999px rgba(11, 18, 32, 0.62), 0 0 0 3px rgba(94, 234, 212, 0.9);
+  pointer-events: none;
+  transition: top 280ms var(--ease), left 280ms var(--ease), width 280ms var(--ease), height 280ms var(--ease);
+}
+
+.tour:not(:has(.tour-hole)) .tour-shade {
+  background: rgba(11, 18, 32, 0.62);
+  backdrop-filter: blur(3px);
+}
+
+.tour-card {
+  position: fixed;
+  display: grid;
+  gap: 0.55rem;
+  width: min(340px, calc(100vw - 24px));
+  padding: 1.1rem 1.15rem 1rem;
+  border-radius: var(--radius-lg);
+  background: var(--white);
+  color: var(--navy);
+  box-shadow: 0 24px 60px -16px rgba(11, 18, 32, 0.55);
+  outline: none;
+  animation: tour-in 260ms var(--ease);
+}
+
+.tour-card.center {
+  width: min(400px, calc(100vw - 32px));
+  padding: 1.5rem;
+  text-align: center;
+  justify-items: center;
+  animation-name: tour-pop;
+}
+
+.tour-card h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.tour-card.center h2 {
+  font-size: 1.45rem;
+}
+
+.tour-card p {
+  margin: 0;
+  color: var(--slate);
+  font-size: 0.94rem;
+  line-height: 1.5;
+}
+
+.tour-badge {
+  display: grid;
+  place-items: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: 50%;
+  background: var(--gradient);
+  color: var(--white);
+  box-shadow: 0 10px 24px -8px rgba(37, 99, 235, 0.7);
+}
+
+.tour-progress {
+  display: flex;
+  gap: 0.3rem;
+  width: 100%;
+}
+
+.tour-progress span {
+  flex: 1;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--line);
+  transition: background 200ms;
+}
+
+.tour-progress span.on {
+  background: var(--royal);
+}
+
+.tour-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  margin-top: 0.35rem;
+  color: var(--slate);
+  font-size: 0.78rem;
+}
+
+.tour-foot > div {
+  display: flex;
+  gap: 0.4rem;
+}
+
+@keyframes tour-in {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+
+@keyframes tour-pop {
+  from {
+    opacity: 0;
+    scale: 0.94;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tour-card,
+  .tour-hole {
+    animation: none;
+    transition: none;
   }
 }

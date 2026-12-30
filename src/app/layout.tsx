@@ -15,12 +15,15 @@ export const metadata: Metadata = {
   description:
     "Track live news and official updates in the industries you follow, and turn the ones that matter into posts, infographics and shareable updates.",
   applicationName: "Syntra",
+  appleWebApp: { capable: true, title: "Syntra", statusBarStyle: "default" },
+  formatDetection: { telephone: false },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#2563eb",
+  themeColor: "#ffffff",
   width: "device-width",
   initialScale: 1,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

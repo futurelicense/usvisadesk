@@ -10,6 +10,7 @@ import { createDraft, shareText } from "@/lib/studio/draft";
 import type { Brand, Design } from "@/lib/studio/types";
 import type { UpdateItem } from "@/lib/types";
 import { useIsClient } from "@/components/shell/useClient";
+import { celebrateResponse } from "@/components/shell/celebrate";
 
 const TONES = [
   { id: "plain", label: "Plain" },
@@ -60,6 +61,9 @@ export function Composer({ item, brand, industry, lane, aiEnabled, onClose }: Pr
   const dirty = useRef(false);
   const returnFocus = useRef<HTMLElement | null>(null);
   const titleId = useId();
+  // On phones the sheet can be pulled down by its header to close.
+  const [drag, setDrag] = useState(0);
+  const dragStart = useRef<number | null>(null);
 
   useEffect(() => {
     returnFocus.current = document.activeElement as HTMLElement | null;
@@ -256,7 +260,7 @@ export function Composer({ item, brand, industry, lane, aiEnabled, onClose }: Pr
       setError("Could not publish right now. Your draft is safe on this device. Try again when you’re back online.");
       return false;
     }
-    await fetch(`/api/drafts/${draftRef.current}/publish`, { method: "POST" }).catch(() => null);
+    void celebrateResponse(await fetch(`/api/drafts/${draftRef.current}/publish`, { method: "POST" }).catch(() => null));
     return true;
   }
 
@@ -297,8 +301,22 @@ export function Composer({ item, brand, industry, lane, aiEnabled, onClose }: Pr
   if (!mounted) return null;
   return createPortal(
     <div className="c-layer" onMouseDown={(e) => e.target === e.currentTarget && void close()}>
-      <div className="c-panel" ref={panel} role="dialog" aria-modal="true" aria-labelledby={titleId}>
-        <header className="c-head">
+      <div className="c-panel" ref={panel} role="dialog" aria-modal="true" aria-labelledby={titleId} style={drag ? { transform: `translateY(${drag}px)`, transition: "none" } : undefined}>
+        <header
+          className="c-head"
+          onTouchStart={(e) => (dragStart.current = e.touches[0].clientY)}
+          onTouchMove={(e) => {
+            if (dragStart.current === null) return;
+            const dy = e.touches[0].clientY - dragStart.current;
+            setDrag(dy > 0 ? dy : 0);
+          }}
+          onTouchEnd={() => {
+            dragStart.current = null;
+            if (drag > 90) void close();
+            setDrag(0);
+          }}
+        >
+          <span className="c-grab" aria-hidden />
           <h2 id={titleId}>
             <Icon name="post" /> New post
           </h2>
