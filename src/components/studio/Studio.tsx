@@ -11,6 +11,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { contentFingerprint, MAX_IMAGES } from "@/lib/studio/design";
 import {
@@ -43,6 +44,20 @@ import { ImagePrepDialog, type PrepSource } from "./ImagePrepDialog";
 import { ACCEPTED_TYPES } from "@/lib/studio/image-client";
 import type { DesignImage } from "@/lib/studio/types";
 import { celebrateResponse } from "@/components/shell/celebrate";
+import { Icon } from "@/components/shell/icons";
+
+type PanelTab = "write" | "design" | "images" | "share";
+const PANEL_TABS: { id: PanelTab; label: string; icon: "post" | "sparkle" | "image" | "share" }[] = [
+  { id: "write", label: "Write", icon: "post" },
+  { id: "design", label: "Design", icon: "sparkle" },
+  { id: "images", label: "Images", icon: "image" },
+  { id: "share", label: "Share", icon: "share" },
+];
+
+const subscribeResize = (cb: () => void) => {
+  window.addEventListener("resize", cb);
+  return () => window.removeEventListener("resize", cb);
+};
 
 type QueueTab = "official" | "news" | "enforcement";
 type SaveState = "idle" | "unsaved" | "saving" | "saved" | "error";
@@ -169,6 +184,11 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
   const [thinDraft, setThinDraft] = useState<AiDraft | null>(null);
   const [beforeAi, setBeforeAi] = useState<Design | null>(null);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
+  // The tools panel shows one group at a time, so editing never means scrolling far from the canvas.
+  const [panelTab, setPanelTab] = useState<PanelTab>("write");
+  const [queueOpen, setQueueOpen] = useState(false);
+  const viewportHeight = useSyncExternalStore(subscribeResize, () => window.innerHeight, () => 900);
+  const narrow = useSyncExternalStore(subscribeResize, () => window.innerWidth < 760, () => false);
   const [prep, setPrep] = useState<{ source: PrepSource; purpose: "background" | "layer"; replace?: string } | null>(null);
   const imageDrag = useRef<{
     id: string;
@@ -223,8 +243,26 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
     return () => observer.disconnect();
   }, [hasDesign]);
 
+  // When an element is picked on the canvas, bring its field into view in the panel.
+  useEffect(() => {
+    if (!selected || panelTab !== "write") return;
+    const field = document.getElementById(`studio-field-${selected}`);
+    if (!field) return;
+    // Scroll only the panel, never the page, so the canvas stays put.
+    const panel = field.closest<HTMLElement>(".panel-body");
+    if (panel && panel.scrollHeight > panel.clientHeight) {
+      const top = field.getBoundingClientRect().top - panel.getBoundingClientRect().top + panel.scrollTop - 12;
+      panel.scrollTo({ top, behavior: "smooth" });
+    }
+    field.classList.remove("flash");
+    void field.offsetWidth;
+    field.classList.add("flash");
+  }, [selected, panelTab]);
+
   const format = design ? FORMATS[design.format] : FORMATS.square;
-  const viewWidth = Math.max(240, Math.min(stageWidth, 640, (620 * format.width) / format.height + 120));
+  // Keep the whole post in view: on phones it shares the screen with the tools below it.
+  const maxHeight = narrow ? Math.max(220, viewportHeight * 0.4) : Math.max(320, viewportHeight - 230);
+  const viewWidth = Math.max(200, Math.min(stageWidth - (narrow ? 0 : 48), 720, (maxHeight * format.width) / format.height));
   const viewScale = viewWidth / format.width;
 
   // Warn when text no longer fits between the header and the source line.
@@ -380,6 +418,7 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
   }
 
   async function openItem(next: UpdateItem) {
+    setQueueOpen(false);
     if (next.id === item?.id) return;
     const existing = knownDrafts[next.id];
     if (existing) {
@@ -497,6 +536,7 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
       };
       setSelected(id);
       setSelectedImage(null);
+      if (id !== "source") setPanelTab("write");
       event.currentTarget.setPointerCapture(event.pointerId);
     },
     selectedImage,
@@ -513,6 +553,7 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
     if (editing) (document.activeElement as HTMLElement | null)?.blur();
     setSelected(null);
     setSelectedImage(id);
+    setPanelTab("images");
     imageDrag.current = { id, mode, pointerX: event.clientX, pointerY: event.clientY, start: image };
     event.currentTarget.setPointerCapture(event.pointerId);
   }
@@ -560,6 +601,7 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
     update({ images: [...design.images, image] });
     setSelected(null);
     setSelectedImage(image.id);
+    setPanelTab("images");
   }
 
   function onStagePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
@@ -802,11 +844,18 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
     <main className="studio">
       <header className="studio-bar">
         <div className="studio-title">
-          <Link href="/updates" className="studio-back">
-            <img src="/syntra-mark.png" alt="" width={24} height={24} /> ← Today
+          <Link href="/updates" className="studio-home" title="Back to Today">
+            {/* eslint-disable-next-line @next/next/no-img-element -- small static mark */}
+            <img src="/syntra-mark.png" alt="" width={28} height={28} />
+            <span className="visually-hidden">Back to Today</span>
           </Link>
-          <h1>Studio</h1>
-          <span className="studio-workspace">{workspaceName}</span>
+          <div>
+            <h1>Studio</h1>
+            <span className="studio-workspace">{workspaceName}</span>
+          </div>
+          <button type="button" className="studio-queue-toggle" aria-expanded={queueOpen} aria-controls="studio-queue" onClick={() => setQueueOpen((o) => !o)}>
+            <Icon name="today" size={16} /> Updates
+          </button>
         </div>
         <div className="studio-bar-actions">
           {design ? (
@@ -824,7 +873,14 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
       </header>
 
       <div className="studio-grid">
-        <aside className="studio-queue" aria-label="Updates to post about">
+        {queueOpen ? <div className="studio-scrim" onClick={() => setQueueOpen(false)} aria-hidden /> : null}
+        <aside id="studio-queue" className={`studio-queue${queueOpen ? " open" : ""}`} aria-label="Updates to post about">
+          <div className="queue-head">
+            <strong>Updates to post about</strong>
+            <button type="button" className="queue-close" onClick={() => setQueueOpen(false)}>
+              <Icon name="close" size={18} title="Close" />
+            </button>
+          </div>
           <div className="queue-tabs" role="group" aria-label="Filter updates">
             {tabs.map((t) => (
               <button
@@ -867,6 +923,7 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
         <section className="studio-stage" aria-label="Design canvas">
           {design ? (
             <>
+              <div className="stage-top">
               <div className="stage-tools" role="group" aria-label="Format">
                 {(Object.keys(FORMATS) as FormatId[]).map((f) => (
                   <button
@@ -876,9 +933,14 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
                     className={design.format === f ? "active" : undefined}
                     onClick={() => update({ format: f })}
                   >
+                    <span className={`format-glyph format-${f}`} aria-hidden />
                     {FORMATS[f].label}
                   </button>
                 ))}
+              </div>
+              <span className="stage-zoom s-mono" title="Preview size">
+                {Math.round(viewScale * 100)}%
+              </span>
               </div>
               <div ref={workspaceRef} className="stage-space">
                 <div
@@ -897,8 +959,78 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
                   <ScaledCanvas design={design} item={item} brand={brand} width={viewWidth} stageRef={stageRef} interaction={interaction} />
                 </div>
               </div>
+              {selected && selected !== "source" ? (
+                <div className="stage-context" role="toolbar" aria-label={`${ELEMENT_LABELS[selected]} tools`}>
+                  <strong>{ELEMENT_LABELS[selected]}</strong>
+                  <label>
+                    <span>Size</span>
+                    <input
+                      type="range"
+                      min={0.6}
+                      max={1.6}
+                      step={0.05}
+                      value={design.scale[selected] ?? 1}
+                      aria-label={`${ELEMENT_LABELS[selected]} size`}
+                      onChange={(e) => update({ scale: { ...design.scale, [selected]: Number(e.target.value) } })}
+                    />
+                  </label>
+                  {design.offsets[selected]?.x || design.offsets[selected]?.y ? (
+                    <button type="button" onClick={() => update({ offsets: { ...design.offsets, [selected]: { x: 0, y: 0 } } })}>
+                      Reset position
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="ctx-primary"
+                    onClick={() => {
+                      setPanelTab("write");
+                      requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>(`#studio-field-${selected} textarea`)?.focus());
+                    }}
+                  >
+                    Edit text
+                  </button>
+                </div>
+              ) : null}
+              {(() => {
+                const img = design.images.find((i) => i.id === selectedImage);
+                if (!img) return null;
+                return (
+                  <div className="stage-context" role="toolbar" aria-label="Picture tools">
+                    <strong>Picture</strong>
+                    <label>
+                      <span>Size</span>
+                      <input
+                        type="range"
+                        min={60}
+                        max={format.width * 1.5}
+                        value={img.width}
+                        aria-label="Picture size"
+                        onChange={(e) => updateImage(img.id, { width: Number(e.target.value) })}
+                      />
+                    </label>
+                    <label>
+                      <span>Opacity</span>
+                      <input
+                        type="range"
+                        min={0.1}
+                        max={1}
+                        step={0.05}
+                        value={img.opacity}
+                        aria-label="Picture opacity"
+                        onChange={(e) => updateImage(img.id, { opacity: Number(e.target.value) })}
+                      />
+                    </label>
+                    <button type="button" onClick={() => updateImage(img.id, { front: !img.front })}>
+                      {img.front ? "Send back" : "Bring front"}
+                    </button>
+                    <button type="button" className="ctx-danger" onClick={() => removeImage(img.id)}>
+                      <Icon name="trash" size={16} title="Remove picture" />
+                    </button>
+                  </div>
+                );
+              })()}
               <p className="stage-hint">
-                Drag to move. Click a selected element to edit its text. Arrow keys nudge it.
+                {narrow ? "Tap to select, drag to move, tap again to type." : "Click to select, drag to move, click again to type. Arrow keys nudge."}
                 {selectedImage ? " Drag the round handle to resize; Delete removes the picture." : ""}
               </p>
               {contrastRatio(design.palette.background, design.palette.ink) < 4.5 ? (
@@ -923,453 +1055,670 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
         </section>
 
         {design ? (
-          <aside className="studio-panel" aria-label="Design settings">
-            {isOriginal ? (
-              <section>
-                <h2>Your post</h2>
-                <label className="field">
-                  <span>Headline, rough notes, or full copy</span>
-                  <textarea
-                    aria-label="Headline, rough notes, or full copy"
-                    rows={5}
-                    value={design.notes}
-                    placeholder="We're hosting a free Q&A on June 12 at 6 pm…"
-                    onChange={(e) => update({ notes: e.target.value })}
-                  />
-                </label>
-                <label className="field">
-                  <span>Reference link (optional)</span>
-                  <input
-                    aria-label="Reference link (optional)"
-                    type="url"
-                    value={design.references[0]?.url ?? ""}
-                    placeholder="https://"
-                    onChange={(e) => setReference(0, { url: e.target.value.trim() })}
-                  />
-                </label>
-                {design.references[0]?.url ? (
-                  <label className="field">
-                    <span>Reference name shown on the graphic (optional)</span>
-                    <input
-                      type="text"
-                      value={design.references[0]?.label ?? ""}
-                      placeholder="uscis.gov"
-                      onChange={(e) => setReference(0, { label: e.target.value })}
-                    />
-                  </label>
-                ) : null}
-                <label className="field">
-                  <span>Reference text (optional, pasted)</span>
-                  <textarea
-                    aria-label="Reference text (optional, pasted)"
-                    rows={3}
-                    value={design.referenceText}
-                    onChange={(e) => update({ referenceText: e.target.value })}
-                  />
-                </label>
-                <p className="panel-note">Write the post yourself in Text below, or let AI organize these notes.</p>
-              </section>
-            ) : item ? (
-              <section>
-                <h2>Check the source</h2>
-                <a className="source-link" href={item.url} target="_blank" rel="noopener noreferrer">
-                  {item.title} ↗
-                </a>
-                <p className="panel-note">
-                  {item.sourceName} · {formatSourceDate(item.publishedAt)}
-                </p>
-                {item.summary ? <p className="panel-note">{item.summary}</p> : null}
-              </section>
-            ) : null}
-
-            <section aria-live="polite">
-              <h2>AI draft</h2>
-              {aiEnabled ? (
-                <>
-                  <p className="panel-note">
-                    {isOriginal
-                      ? "Organizes your notes into a headline, details, and caption without adding facts."
-                      : "Reads the source and writes a neutral summary for you to check."}
-                  </p>
-                  <div className="button-row">
-                    <button
-                      type="button"
-                      className="ai-button"
-                      disabled={drafting || (isOriginal && !design.notes.trim() && !design.referenceText.trim())}
-                      onClick={() => void draftWithAi()}
-                    >
-                      {drafting ? "Drafting…" : isOriginal ? "Structure with AI" : design.ai ? "Redo AI draft" : "Draft with AI"}
-                    </button>
-                    {beforeAi ? (
-                      <button type="button" className="ghost" onClick={undoAiDraft}>
-                        Undo AI draft
-                      </button>
-                    ) : null}
-                  </div>
-                </>
-              ) : (
-                <p className="panel-note">AI drafting is off for this workspace. Everything else works without it.</p>
-              )}
-
-              {aiError ? (
-                <p className="ai-flag" role="alert">
-                  {aiError}
-                </p>
-              ) : null}
-
-              {thinDraft ? (
-                <p className="ai-flag">
-                  {isOriginal ? "The notes" : "The source"} doesn&apos;t say enough to draft from, so nothing was changed.
-                  {thinDraft.missingInfo ? ` Missing: ${thinDraft.missingInfo}` : ""}
-                </p>
-              ) : null}
-
-              {needsPaste && !isOriginal ? (
-                <div className="ai-paste">
-                  <label className="field">
-                    <span>
-                      {thinDraft ? "Paste more of the source" : "We can't read this article automatically. Open it and paste the text here."}
-                    </span>
-                    <textarea rows={6} value={pastedText} onChange={(e) => setPastedText(e.target.value)} />
-                  </label>
-                  <div className="button-row">
-                    <button
-                      type="button"
-                      className="ai-button"
-                      disabled={drafting || !pastedText.trim()}
-                      onClick={() => void draftWithAi(pastedText)}
-                    >
-                      Draft from pasted text
-                    </button>
-                  </div>
-                </div>
-              ) : null}
-
-              {design.ai ? (
-                <div className="ai-checks">
-                  {design.ai.unverifiedFigures.length ? (
-                    <p className="ai-flag" role="alert">
-                      <strong>Not found in the source:</strong> {design.ai.unverifiedFigures.join(", ")}. Confirm or remove these
-                      before posting.
-                    </p>
-                  ) : (
-                    <p className="ai-ok">Every figure and date was found in the source text.</p>
-                  )}
-                  {design.ai.sourceQuote ? (
-                    <blockquote className={design.ai.quoteVerified ? undefined : "ai-quote-bad"}>
-                      {design.ai.quoteVerified ? "From the source: " : "Couldn't find this quote in the source: "}
-                      &ldquo;{design.ai.sourceQuote}&rdquo;
-                    </blockquote>
+          <aside className="studio-panel" aria-label="Design tools">
+            <div className="panel-tabs" role="tablist" aria-label="Tools">
+              {PANEL_TABS.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  id={`panel-tab-${t.id}`}
+                  aria-selected={panelTab === t.id}
+                  aria-controls="studio-panel-body"
+                  className={panelTab === t.id ? "active" : undefined}
+                  onClick={() => setPanelTab(t.id)}
+                >
+                  <Icon name={t.icon} size={16} />
+                  <span>{t.label}</span>
+                  {t.id === "share" && canExport ? <i className="panel-tab-ok" aria-label="ready" /> : null}
+                  {t.id === "images" && design.images.length + (design.background ? 1 : 0) > 0 ? (
+                    <i className="panel-tab-count">{design.images.length + (design.background ? 1 : 0)}</i>
                   ) : null}
-                  {design.ai.truncated ? (
-                    <p className="ai-flag">This document is very long, so the draft only covers its first part.</p>
-                  ) : null}
-                  {design.ai.missingInfo ? (
-                    <p className="panel-note">
-                      <strong>Not stated in the source:</strong> {design.ai.missingInfo}
-                    </p>
-                  ) : null}
-                  {aiSource ? (
-                    <details className="ai-material">
-                      <summary>
-                        Material used: <span className={`material-kind material-${aiSource.kind}`}>{SOURCE_KIND_LABEL[aiSource.kind]}</span>
-                        {aiSource.url ? ` (${new URL(aiSource.url).hostname.replace(/^www\./, "")})` : ""} ·{" "}
-                        {aiSource.text.length.toLocaleString("en-US")} characters
-                      </summary>
-                      <pre>{aiSource.text}</pre>
-                    </details>
-                  ) : null}
-                </div>
-              ) : null}
-            </section>
-
-            <section>
-              <h2>Template</h2>
-              <div className="chip-row">
-                {(Object.keys(templates) as TemplateId[]).map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    aria-pressed={design.template === t}
-                    className={design.template === t ? "active" : undefined}
-                    onClick={() => changeTemplate(t)}
-                  >
-                    {templates[t].label}
-                  </button>
-                ))}
-              </div>
-            </section>
-
-            <section>
-              <h2>Images</h2>
-              <div className="field">
-                <span>Background photo</span>
-                {design.background ? (
+                </button>
+              ))}
+            </div>
+            <div className="panel-body" id="studio-panel-body" role="tabpanel" aria-labelledby={`panel-tab-${panelTab}`}>
+              {panelTab === "write" ? (
+                isOriginal ? (
                   <>
-                    <label className="field">
-                      <span>Darken for readable text: {Math.round(design.background.dim * 100)}%</span>
-                      <input
-                        type="range"
-                        min={0}
-                        max={0.85}
-                        step={0.05}
-                        value={design.background.dim}
-                        onChange={(e) => update({ background: { ...design.background!, dim: Number(e.target.value) } })}
-                      />
-                    </label>
-                    <label className="field">
-                      <span>Photo position</span>
-                      <input
-                        type="range"
-                        min={0}
-                        max={100}
-                        value={design.background.focusY}
-                        aria-label="Photo position, top to bottom"
-                        onChange={(e) => update({ background: { ...design.background!, focusY: Number(e.target.value) } })}
-                      />
-                    </label>
-                    <div className="button-row">
-                      <label className="ghost file-button">
-                        Replace
-                        <input type="file" accept={ACCEPTED_TYPES.join(",")} onChange={(e) => pickImage(e, "background")} />
+                    {isOriginal ? (
+                      <section>
+                        <h2>Your post</h2>
+                        <label className="field">
+                          <span>Headline, rough notes, or full copy</span>
+                          <textarea
+                            aria-label="Headline, rough notes, or full copy"
+                            rows={5}
+                            value={design.notes}
+                            placeholder="We're hosting a free Q&A on June 12 at 6 pm…"
+                            onChange={(e) => update({ notes: e.target.value })}
+                          />
+                        </label>
+                        <label className="field">
+                          <span>Reference link (optional)</span>
+                          <input
+                            aria-label="Reference link (optional)"
+                            type="url"
+                            value={design.references[0]?.url ?? ""}
+                            placeholder="https://"
+                            onChange={(e) => setReference(0, { url: e.target.value.trim() })}
+                          />
+                        </label>
+                        {design.references[0]?.url ? (
+                          <label className="field">
+                            <span>Reference name shown on the graphic (optional)</span>
+                            <input
+                              type="text"
+                              value={design.references[0]?.label ?? ""}
+                              placeholder="uscis.gov"
+                              onChange={(e) => setReference(0, { label: e.target.value })}
+                            />
+                          </label>
+                        ) : null}
+                        <label className="field">
+                          <span>Reference text (optional, pasted)</span>
+                          <textarea
+                            aria-label="Reference text (optional, pasted)"
+                            rows={3}
+                            value={design.referenceText}
+                            onChange={(e) => update({ referenceText: e.target.value })}
+                          />
+                        </label>
+                        <p className="panel-note">Write the post yourself in Text below, or let AI organize these notes.</p>
+                      </section>
+                    ) : item ? (
+                      <section>
+                        <h2>Check the source</h2>
+                        <a className="source-link" href={item.url} target="_blank" rel="noopener noreferrer">
+                          {item.title} ↗
+                        </a>
+                        <p className="panel-note">
+                          {item.sourceName} · {formatSourceDate(item.publishedAt)}
+                        </p>
+                        {item.summary ? <p className="panel-note">{item.summary}</p> : null}
+                      </section>
+                    ) : null}
+                    <section aria-live="polite">
+                      <h2>AI draft</h2>
+                      {aiEnabled ? (
+                        <>
+                          <p className="panel-note">
+                            {isOriginal
+                              ? "Organizes your notes into a headline, details, and caption without adding facts."
+                              : "Reads the source and writes a neutral summary for you to check."}
+                          </p>
+                          <div className="button-row">
+                            <button
+                              type="button"
+                              className="ai-button"
+                              disabled={drafting || (isOriginal && !design.notes.trim() && !design.referenceText.trim())}
+                              onClick={() => void draftWithAi()}
+                            >
+                              {drafting ? "Drafting…" : isOriginal ? "Structure with AI" : design.ai ? "Redo AI draft" : "Draft with AI"}
+                            </button>
+                            {beforeAi ? (
+                              <button type="button" className="ghost" onClick={undoAiDraft}>
+                                Undo AI draft
+                              </button>
+                            ) : null}
+                          </div>
+                        </>
+                      ) : (
+                        <p className="panel-note">AI drafting is off for this workspace. Everything else works without it.</p>
+                      )}
+
+                      {aiError ? (
+                        <p className="ai-flag" role="alert">
+                          {aiError}
+                        </p>
+                      ) : null}
+
+                      {thinDraft ? (
+                        <p className="ai-flag">
+                          {isOriginal ? "The notes" : "The source"} doesn&apos;t say enough to draft from, so nothing was changed.
+                          {thinDraft.missingInfo ? ` Missing: ${thinDraft.missingInfo}` : ""}
+                        </p>
+                      ) : null}
+
+                      {needsPaste && !isOriginal ? (
+                        <div className="ai-paste">
+                          <label className="field">
+                            <span>
+                              {thinDraft ? "Paste more of the source" : "We can't read this article automatically. Open it and paste the text here."}
+                            </span>
+                            <textarea rows={6} value={pastedText} onChange={(e) => setPastedText(e.target.value)} />
+                          </label>
+                          <div className="button-row">
+                            <button
+                              type="button"
+                              className="ai-button"
+                              disabled={drafting || !pastedText.trim()}
+                              onClick={() => void draftWithAi(pastedText)}
+                            >
+                              Draft from pasted text
+                            </button>
+                          </div>
+                        </div>
+                      ) : null}
+
+                      {design.ai ? (
+                        <div className="ai-checks">
+                          {design.ai.unverifiedFigures.length ? (
+                            <p className="ai-flag" role="alert">
+                              <strong>Not found in the source:</strong> {design.ai.unverifiedFigures.join(", ")}. Confirm or remove these
+                              before posting.
+                            </p>
+                          ) : (
+                            <p className="ai-ok">Every figure and date was found in the source text.</p>
+                          )}
+                          {design.ai.sourceQuote ? (
+                            <blockquote className={design.ai.quoteVerified ? undefined : "ai-quote-bad"}>
+                              {design.ai.quoteVerified ? "From the source: " : "Couldn't find this quote in the source: "}
+                              &ldquo;{design.ai.sourceQuote}&rdquo;
+                            </blockquote>
+                          ) : null}
+                          {design.ai.truncated ? (
+                            <p className="ai-flag">This document is very long, so the draft only covers its first part.</p>
+                          ) : null}
+                          {design.ai.missingInfo ? (
+                            <p className="panel-note">
+                              <strong>Not stated in the source:</strong> {design.ai.missingInfo}
+                            </p>
+                          ) : null}
+                          {aiSource ? (
+                            <details className="ai-material">
+                              <summary>
+                                Material used: <span className={`material-kind material-${aiSource.kind}`}>{SOURCE_KIND_LABEL[aiSource.kind]}</span>
+                                {aiSource.url ? ` (${new URL(aiSource.url).hostname.replace(/^www\./, "")})` : ""} ·{" "}
+                                {aiSource.text.length.toLocaleString("en-US")} characters
+                              </summary>
+                              <pre>{aiSource.text}</pre>
+                            </details>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </section>
+                    <section>
+                      <h2>Text</h2>
+                      {textFields.map(({ id, rows }) => (
+                        <label key={id} className="field" id={`studio-field-${id}`}>
+                          <span>{ELEMENT_LABELS[id]}</span>
+                          <textarea
+                            // A control inside its label would otherwise include its own text in its name.
+                            aria-label={ELEMENT_LABELS[id]}
+                            rows={rows}
+                            value={design[id]}
+                            placeholder={id === "stat" ? templates[design.template].statHint : undefined}
+                            onChange={(e) => update({ [id]: e.target.value })}
+                            onBlur={id === "disclaimer" ? (e) => setText(id, e.target.value) : undefined}
+                          />
+                        </label>
+                      ))}
+                      <label className="field" id="studio-field-caption">
+                        <span>Caption</span>
+                        <textarea
+                          aria-label="Caption"
+                          rows={4}
+                          value={design.caption ?? ""}
+                          placeholder="Leave empty to use the headline and details"
+                          onChange={(e) => update({ caption: e.target.value || undefined })}
+                        />
                       </label>
-                      <button type="button" className="ghost" onClick={() => update({ background: undefined })}>
-                        Remove
-                      </button>
-                    </div>
+                    </section>
                   </>
                 ) : (
-                  <label className="ghost file-button">
-                    Add background photo
-                    <input type="file" accept={ACCEPTED_TYPES.join(",")} onChange={(e) => pickImage(e, "background")} />
-                  </label>
-                )}
-              </div>
+                  <>
+                    <section aria-live="polite">
+                      <h2>AI draft</h2>
+                      {aiEnabled ? (
+                        <>
+                          <p className="panel-note">
+                            {isOriginal
+                              ? "Organizes your notes into a headline, details, and caption without adding facts."
+                              : "Reads the source and writes a neutral summary for you to check."}
+                          </p>
+                          <div className="button-row">
+                            <button
+                              type="button"
+                              className="ai-button"
+                              disabled={drafting || (isOriginal && !design.notes.trim() && !design.referenceText.trim())}
+                              onClick={() => void draftWithAi()}
+                            >
+                              {drafting ? "Drafting…" : isOriginal ? "Structure with AI" : design.ai ? "Redo AI draft" : "Draft with AI"}
+                            </button>
+                            {beforeAi ? (
+                              <button type="button" className="ghost" onClick={undoAiDraft}>
+                                Undo AI draft
+                              </button>
+                            ) : null}
+                          </div>
+                        </>
+                      ) : (
+                        <p className="panel-note">AI drafting is off for this workspace. Everything else works without it.</p>
+                      )}
 
-              <div className="field">
-                <span>Pictures on the post</span>
-                {design.images.length ? (
-                  <ul className="image-list">
-                    {design.images.map((img, n) => (
-                      <li key={img.id} className={selectedImage === img.id ? "active" : undefined}>
+                      {aiError ? (
+                        <p className="ai-flag" role="alert">
+                          {aiError}
+                        </p>
+                      ) : null}
+
+                      {thinDraft ? (
+                        <p className="ai-flag">
+                          {isOriginal ? "The notes" : "The source"} doesn&apos;t say enough to draft from, so nothing was changed.
+                          {thinDraft.missingInfo ? ` Missing: ${thinDraft.missingInfo}` : ""}
+                        </p>
+                      ) : null}
+
+                      {needsPaste && !isOriginal ? (
+                        <div className="ai-paste">
+                          <label className="field">
+                            <span>
+                              {thinDraft ? "Paste more of the source" : "We can't read this article automatically. Open it and paste the text here."}
+                            </span>
+                            <textarea rows={6} value={pastedText} onChange={(e) => setPastedText(e.target.value)} />
+                          </label>
+                          <div className="button-row">
+                            <button
+                              type="button"
+                              className="ai-button"
+                              disabled={drafting || !pastedText.trim()}
+                              onClick={() => void draftWithAi(pastedText)}
+                            >
+                              Draft from pasted text
+                            </button>
+                          </div>
+                        </div>
+                      ) : null}
+
+                      {design.ai ? (
+                        <div className="ai-checks">
+                          {design.ai.unverifiedFigures.length ? (
+                            <p className="ai-flag" role="alert">
+                              <strong>Not found in the source:</strong> {design.ai.unverifiedFigures.join(", ")}. Confirm or remove these
+                              before posting.
+                            </p>
+                          ) : (
+                            <p className="ai-ok">Every figure and date was found in the source text.</p>
+                          )}
+                          {design.ai.sourceQuote ? (
+                            <blockquote className={design.ai.quoteVerified ? undefined : "ai-quote-bad"}>
+                              {design.ai.quoteVerified ? "From the source: " : "Couldn't find this quote in the source: "}
+                              &ldquo;{design.ai.sourceQuote}&rdquo;
+                            </blockquote>
+                          ) : null}
+                          {design.ai.truncated ? (
+                            <p className="ai-flag">This document is very long, so the draft only covers its first part.</p>
+                          ) : null}
+                          {design.ai.missingInfo ? (
+                            <p className="panel-note">
+                              <strong>Not stated in the source:</strong> {design.ai.missingInfo}
+                            </p>
+                          ) : null}
+                          {aiSource ? (
+                            <details className="ai-material">
+                              <summary>
+                                Material used: <span className={`material-kind material-${aiSource.kind}`}>{SOURCE_KIND_LABEL[aiSource.kind]}</span>
+                                {aiSource.url ? ` (${new URL(aiSource.url).hostname.replace(/^www\./, "")})` : ""} ·{" "}
+                                {aiSource.text.length.toLocaleString("en-US")} characters
+                              </summary>
+                              <pre>{aiSource.text}</pre>
+                            </details>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </section>
+                    <section>
+                      <h2>Text</h2>
+                      {textFields.map(({ id, rows }) => (
+                        <label key={id} className="field" id={`studio-field-${id}`}>
+                          <span>{ELEMENT_LABELS[id]}</span>
+                          <textarea
+                            // A control inside its label would otherwise include its own text in its name.
+                            aria-label={ELEMENT_LABELS[id]}
+                            rows={rows}
+                            value={design[id]}
+                            placeholder={id === "stat" ? templates[design.template].statHint : undefined}
+                            onChange={(e) => update({ [id]: e.target.value })}
+                            onBlur={id === "disclaimer" ? (e) => setText(id, e.target.value) : undefined}
+                          />
+                        </label>
+                      ))}
+                      <label className="field" id="studio-field-caption">
+                        <span>Caption</span>
+                        <textarea
+                          aria-label="Caption"
+                          rows={4}
+                          value={design.caption ?? ""}
+                          placeholder="Leave empty to use the headline and details"
+                          onChange={(e) => update({ caption: e.target.value || undefined })}
+                        />
+                      </label>
+                    </section>
+                    {isOriginal ? (
+                      <section>
+                        <h2>Your post</h2>
+                        <label className="field">
+                          <span>Headline, rough notes, or full copy</span>
+                          <textarea
+                            aria-label="Headline, rough notes, or full copy"
+                            rows={5}
+                            value={design.notes}
+                            placeholder="We're hosting a free Q&A on June 12 at 6 pm…"
+                            onChange={(e) => update({ notes: e.target.value })}
+                          />
+                        </label>
+                        <label className="field">
+                          <span>Reference link (optional)</span>
+                          <input
+                            aria-label="Reference link (optional)"
+                            type="url"
+                            value={design.references[0]?.url ?? ""}
+                            placeholder="https://"
+                            onChange={(e) => setReference(0, { url: e.target.value.trim() })}
+                          />
+                        </label>
+                        {design.references[0]?.url ? (
+                          <label className="field">
+                            <span>Reference name shown on the graphic (optional)</span>
+                            <input
+                              type="text"
+                              value={design.references[0]?.label ?? ""}
+                              placeholder="uscis.gov"
+                              onChange={(e) => setReference(0, { label: e.target.value })}
+                            />
+                          </label>
+                        ) : null}
+                        <label className="field">
+                          <span>Reference text (optional, pasted)</span>
+                          <textarea
+                            aria-label="Reference text (optional, pasted)"
+                            rows={3}
+                            value={design.referenceText}
+                            onChange={(e) => update({ referenceText: e.target.value })}
+                          />
+                        </label>
+                        <p className="panel-note">Write the post yourself in Text below, or let AI organize these notes.</p>
+                      </section>
+                    ) : item ? (
+                      <section>
+                        <h2>Check the source</h2>
+                        <a className="source-link" href={item.url} target="_blank" rel="noopener noreferrer">
+                          {item.title} ↗
+                        </a>
+                        <p className="panel-note">
+                          {item.sourceName} · {formatSourceDate(item.publishedAt)}
+                        </p>
+                        {item.summary ? <p className="panel-note">{item.summary}</p> : null}
+                      </section>
+                    ) : null}
+                  </>
+                )
+              ) : null}
+              {panelTab === "design" ? (
+                <>
+                  <section>
+                    <h2>Template</h2>
+                    <div className="chip-row">
+                      {(Object.keys(templates) as TemplateId[]).map((t) => (
                         <button
+                          key={t}
                           type="button"
-                          className="image-thumb"
-                          aria-label={`Select picture ${n + 1}`}
-                          aria-pressed={selectedImage === img.id}
-                          onClick={() => {
-                            setSelected(null);
-                            setSelectedImage(img.id);
-                          }}
+                          aria-pressed={design.template === t}
+                          className={design.template === t ? "active" : undefined}
+                          onClick={() => changeTemplate(t)}
                         >
-                          {/* eslint-disable-next-line @next/next/no-img-element -- workspace image */}
-                          <img src={`/api/assets/${img.assetId}`} alt="" />
+                          {templates[t].label}
                         </button>
-                        <span>Picture {n + 1}</span>
-                        <button type="button" className="ghost small" onClick={() => removeImage(img.id)} aria-label={`Remove picture ${n + 1}`}>
-                          Remove
+                      ))}
+                    </div>
+                  </section>
+                  <section>
+                    <h2>Color</h2>
+                    <div className="chip-row">
+                      {PALETTES.map((p) => (
+                        <button
+                          key={p.label}
+                          type="button"
+                          className="palette-chip"
+                          aria-label={`${p.label} palette`}
+                          title={p.label}
+                          onClick={() => changePalette(p.palette)}
+                          style={{ background: p.palette.background, color: p.palette.accent }}
+                        >
+                          Aa
                         </button>
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-                {design.images.length < MAX_IMAGES ? (
-                  <label className="ghost file-button">
-                    Add picture
-                    <input type="file" accept={ACCEPTED_TYPES.join(",")} onChange={(e) => pickImage(e, "layer")} />
-                  </label>
-                ) : (
-                  <p className="panel-note">Up to {MAX_IMAGES} pictures per post.</p>
-                )}
-                <p className="panel-note">PNG, JPEG, or WebP. You can remove a picture&apos;s background before adding it.</p>
-              </div>
-
-              {(() => {
-                const img = design.images.find((i) => i.id === selectedImage);
-                if (!img) return null;
-                return (
-                  <div className="image-settings">
+                      ))}
+                    </div>
+                    <div className="color-row">
+                      {(["background", "ink", "accent"] as const).map((key) => (
+                        <label key={key} className="color-field">
+                          <input
+                            type="color"
+                            value={design.palette[key]}
+                            onChange={(e) => changePalette({ ...design.palette, [key]: e.target.value })}
+                          />
+                          <span>{key === "ink" ? "Text" : key === "accent" ? "Accent" : "Background"}</span>
+                        </label>
+                      ))}
+                    </div>
                     <label className="field">
-                      <span>Size</span>
+                      <span>Font</span>
+                      <select value={design.font} onChange={(e) => update({ font: e.target.value as FontId })}>
+                        <option value="editorial">Editorial serif</option>
+                        <option value="modern">Modern sans</option>
+                        <option value="classic">Classic</option>
+                      </select>
+                    </label>
+                  </section>
+                  <section>
+                    <h2>Workspace brand</h2>
+                    <label className="field">
+                      <span>Handle or firm name</span>
                       <input
-                        type="range"
-                        min={60}
-                        max={format.width * 1.5}
-                        value={img.width}
-                        onChange={(e) => updateImage(img.id, { width: Number(e.target.value) })}
+                        type="text"
+                        value={brand.handle}
+                        placeholder="@yourfirm"
+                        onChange={(e) => updateBrand({ handle: e.target.value })}
                       />
                     </label>
                     <label className="field">
-                      <span>Opacity: {Math.round(img.opacity * 100)}%</span>
-                      <input
-                        type="range"
-                        min={0.1}
-                        max={1}
-                        step={0.05}
-                        value={img.opacity}
-                        onChange={(e) => updateImage(img.id, { opacity: Number(e.target.value) })}
-                      />
+                      <span>Logo (PNG, JPEG, or SVG, up to 500 KB)</span>
+                      <input type="file" accept="image/png,image/svg+xml,image/jpeg" onChange={onLogo} />
                     </label>
                     <div className="button-row">
-                      <button type="button" className="ghost" onClick={() => updateImage(img.id, { front: !img.front })}>
-                        {img.front ? "Send behind text" : "Bring in front of text"}
-                      </button>
-                      <button
-                        type="button"
-                        className="ghost"
-                        onClick={() => setPrep({ source: { url: `/api/assets/${img.assetId}` }, purpose: "layer", replace: img.id })}
-                      >
-                        Remove background
+                      {brand.logo ? (
+                        <button type="button" className="ghost" onClick={() => updateBrand({ logo: null })}>
+                          Remove logo
+                        </button>
+                      ) : null}
+                      <button type="button" className="ghost" onClick={saveAsBrand}>
+                        Use these colors for new drafts
                       </button>
                     </div>
-                  </div>
-                );
-              })()}
-            </section>
-
-            <section>
-              <h2>Text</h2>
-              {textFields.map(({ id, rows }) => (
-                <label key={id} className="field">
-                  <span>{ELEMENT_LABELS[id]}</span>
-                  <textarea
-                    // A control inside its label would otherwise include its own text in its name.
-                    aria-label={ELEMENT_LABELS[id]}
-                    rows={rows}
-                    value={design[id]}
-                    placeholder={id === "stat" ? templates[design.template].statHint : undefined}
-                    onChange={(e) => update({ [id]: e.target.value })}
-                    onBlur={id === "disclaimer" ? (e) => setText(id, e.target.value) : undefined}
-                  />
-                </label>
-              ))}
-              <label className="field">
-                <span>Caption</span>
-                <textarea
-                  aria-label="Caption"
-                  rows={4}
-                  value={design.caption ?? ""}
-                  placeholder="Leave empty to use the headline and details"
-                  onChange={(e) => update({ caption: e.target.value || undefined })}
-                />
-              </label>
-              {selected && selected !== "source" ? (
-                <label className="field">
-                  <span>{ELEMENT_LABELS[selected]} size</span>
-                  <input
-                    type="range"
-                    min={0.6}
-                    max={1.6}
-                    step={0.05}
-                    value={design.scale[selected] ?? 1}
-                    onChange={(e) => update({ scale: { ...design.scale, [selected]: Number(e.target.value) } })}
-                  />
-                </label>
+                  </section>
+                </>
               ) : null}
-            </section>
+              {panelTab === "images" ? (
+                <>
+                  <section>
+                    <h2>Images</h2>
+                    <div className="field">
+                      <span>Background photo</span>
+                      {design.background ? (
+                        <>
+                          <label className="field">
+                            <span>Darken for readable text: {Math.round(design.background.dim * 100)}%</span>
+                            <input
+                              type="range"
+                              min={0}
+                              max={0.85}
+                              step={0.05}
+                              value={design.background.dim}
+                              onChange={(e) => update({ background: { ...design.background!, dim: Number(e.target.value) } })}
+                            />
+                          </label>
+                          <label className="field">
+                            <span>Photo position</span>
+                            <input
+                              type="range"
+                              min={0}
+                              max={100}
+                              value={design.background.focusY}
+                              aria-label="Photo position, top to bottom"
+                              onChange={(e) => update({ background: { ...design.background!, focusY: Number(e.target.value) } })}
+                            />
+                          </label>
+                          <div className="button-row">
+                            <label className="ghost file-button">
+                              Replace
+                              <input type="file" accept={ACCEPTED_TYPES.join(",")} onChange={(e) => pickImage(e, "background")} />
+                            </label>
+                            <button type="button" className="ghost" onClick={() => update({ background: undefined })}>
+                              Remove
+                            </button>
+                          </div>
+                        </>
+                      ) : (
+                        <label className="ghost file-button">
+                          Add background photo
+                          <input type="file" accept={ACCEPTED_TYPES.join(",")} onChange={(e) => pickImage(e, "background")} />
+                        </label>
+                      )}
+                    </div>
 
-            <section>
-              <h2>Color</h2>
-              <div className="chip-row">
-                {PALETTES.map((p) => (
-                  <button
-                    key={p.label}
-                    type="button"
-                    className="palette-chip"
-                    aria-label={`${p.label} palette`}
-                    title={p.label}
-                    onClick={() => changePalette(p.palette)}
-                    style={{ background: p.palette.background, color: p.palette.accent }}
-                  >
-                    Aa
-                  </button>
-                ))}
-              </div>
-              <div className="color-row">
-                {(["background", "ink", "accent"] as const).map((key) => (
-                  <label key={key} className="color-field">
-                    <input
-                      type="color"
-                      value={design.palette[key]}
-                      onChange={(e) => changePalette({ ...design.palette, [key]: e.target.value })}
-                    />
-                    <span>{key === "ink" ? "Text" : key === "accent" ? "Accent" : "Background"}</span>
-                  </label>
-                ))}
-              </div>
-              <label className="field">
-                <span>Font</span>
-                <select value={design.font} onChange={(e) => update({ font: e.target.value as FontId })}>
-                  <option value="editorial">Editorial serif</option>
-                  <option value="modern">Modern sans</option>
-                  <option value="classic">Classic</option>
-                </select>
-              </label>
-            </section>
+                    <div className="field">
+                      <span>Pictures on the post</span>
+                      {design.images.length ? (
+                        <ul className="image-list">
+                          {design.images.map((img, n) => (
+                            <li key={img.id} className={selectedImage === img.id ? "active" : undefined}>
+                              <button
+                                type="button"
+                                className="image-thumb"
+                                aria-label={`Select picture ${n + 1}`}
+                                aria-pressed={selectedImage === img.id}
+                                onClick={() => {
+                                  setSelected(null);
+                                  setSelectedImage(img.id);
+                                }}
+                              >
+                                {/* eslint-disable-next-line @next/next/no-img-element -- workspace image */}
+                                <img src={`/api/assets/${img.assetId}`} alt="" />
+                              </button>
+                              <span>Picture {n + 1}</span>
+                              <button type="button" className="ghost small" onClick={() => removeImage(img.id)} aria-label={`Remove picture ${n + 1}`}>
+                                Remove
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                      {design.images.length < MAX_IMAGES ? (
+                        <label className="ghost file-button">
+                          Add picture
+                          <input type="file" accept={ACCEPTED_TYPES.join(",")} onChange={(e) => pickImage(e, "layer")} />
+                        </label>
+                      ) : (
+                        <p className="panel-note">Up to {MAX_IMAGES} pictures per post.</p>
+                      )}
+                      <p className="panel-note">PNG, JPEG, or WebP. You can remove a picture&apos;s background before adding it.</p>
+                    </div>
 
-            <section>
-              <h2>Workspace brand</h2>
-              <label className="field">
-                <span>Handle or firm name</span>
-                <input
-                  type="text"
-                  value={brand.handle}
-                  placeholder="@yourfirm"
-                  onChange={(e) => updateBrand({ handle: e.target.value })}
-                />
-              </label>
-              <label className="field">
-                <span>Logo (PNG, JPEG, or SVG, up to 500 KB)</span>
-                <input type="file" accept="image/png,image/svg+xml,image/jpeg" onChange={onLogo} />
-              </label>
-              <div className="button-row">
-                {brand.logo ? (
-                  <button type="button" className="ghost" onClick={() => updateBrand({ logo: null })}>
-                    Remove logo
-                  </button>
-                ) : null}
-                <button type="button" className="ghost" onClick={saveAsBrand}>
-                  Use these colors for new drafts
-                </button>
-              </div>
-            </section>
-
-            <section className="panel-export">
-              <h2>Download and share</h2>
-              <label className="approve">
-                <input
-                  type="checkbox"
-                  checked={verifying ? pendingCheck : verified}
-                  disabled={verifying}
-                  onChange={(e) => void setVerified(e.target.checked)}
-                />
-                <span>
-                  {isOriginal
-                    ? "I checked this post, and its references if any, for accuracy."
-                    : "I checked this graphic and caption against the source."}
-                </span>
-              </label>
-              {!industry.requireVerification ? (
-                <p className="panel-note">Checking is optional for this industry, but recommended.</p>
+                    {(() => {
+                      const img = design.images.find((i) => i.id === selectedImage);
+                      if (!img) return null;
+                      return (
+                        <div className="image-settings">
+                          <label className="field">
+                            <span>Size</span>
+                            <input
+                              type="range"
+                              min={60}
+                              max={format.width * 1.5}
+                              value={img.width}
+                              onChange={(e) => updateImage(img.id, { width: Number(e.target.value) })}
+                            />
+                          </label>
+                          <label className="field">
+                            <span>Opacity: {Math.round(img.opacity * 100)}%</span>
+                            <input
+                              type="range"
+                              min={0.1}
+                              max={1}
+                              step={0.05}
+                              value={img.opacity}
+                              onChange={(e) => updateImage(img.id, { opacity: Number(e.target.value) })}
+                            />
+                          </label>
+                          <div className="button-row">
+                            <button type="button" className="ghost" onClick={() => updateImage(img.id, { front: !img.front })}>
+                              {img.front ? "Send behind text" : "Bring in front of text"}
+                            </button>
+                            <button
+                              type="button"
+                              className="ghost"
+                              onClick={() => setPrep({ source: { url: `/api/assets/${img.assetId}` }, purpose: "layer", replace: img.id })}
+                            >
+                              Remove background
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })()}
+                  </section>
+                </>
               ) : null}
-              {!verified && verifiedHash ? (
-                <p className="panel-note">The content or source changed since it was checked. Check it again to unlock.</p>
+              {panelTab === "share" ? (
+                <>
+                  <section className="panel-export">
+                    <h2>Download and share</h2>
+                    <label className="approve">
+                      <input
+                        type="checkbox"
+                        checked={verifying ? pendingCheck : verified}
+                        disabled={verifying}
+                        onChange={(e) => void setVerified(e.target.checked)}
+                      />
+                      <span>
+                        {isOriginal
+                          ? "I checked this post, and its references if any, for accuracy."
+                          : "I checked this graphic and caption against the source."}
+                      </span>
+                    </label>
+                    {!industry.requireVerification ? (
+                      <p className="panel-note">Checking is optional for this industry, but recommended.</p>
+                    ) : null}
+                    {!verified && verifiedHash ? (
+                      <p className="panel-note">The content or source changed since it was checked. Check it again to unlock.</p>
+                    ) : null}
+                    <button type="button" className="primary" disabled={!canExport || exporting || overflowing} onClick={() => void exportPng()}>
+                      {exporting ? "Preparing…" : `Download ${format.width}×${format.height} PNG`}
+                    </button>
+                    <div className="button-row">
+                      <button type="button" className="ghost" disabled={!canExport} onClick={() => void copyCaption()}>
+                        Copy caption
+                      </button>
+                      <button type="button" className="ghost" onClick={resetDraft}>
+                        Reset draft
+                      </button>
+                    </div>
+                    <p className="panel-status" role="status">
+                      {notice}
+                    </p>
+                  </section>
+                </>
               ) : null}
-              <button type="button" className="primary" disabled={!canExport || exporting || overflowing} onClick={() => void exportPng()}>
-                {exporting ? "Preparing…" : `Download ${format.width}×${format.height} PNG`}
+            </div>
+            {panelTab !== "share" ? (
+              <button
+                type="button"
+                className="panel-next"
+                onClick={() => setPanelTab(PANEL_TABS[PANEL_TABS.findIndex((t) => t.id === panelTab) + 1].id)}
+              >
+                Next: {PANEL_TABS[PANEL_TABS.findIndex((t) => t.id === panelTab) + 1].label} <Icon name="chevron-right" size={16} />
               </button>
-              <div className="button-row">
-                <button type="button" className="ghost" disabled={!canExport} onClick={() => void copyCaption()}>
-                  Copy caption
-                </button>
-                <button type="button" className="ghost" onClick={resetDraft}>
-                  Reset draft
-                </button>
-              </div>
-              <p className="panel-status" role="status">
-                {notice}
-              </p>
-            </section>
+            ) : null}
           </aside>
         ) : null}
       </div>
