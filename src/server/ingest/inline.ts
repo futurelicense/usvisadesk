@@ -1,4 +1,5 @@
 import { runDueReminders } from "../schedule";
+import { runSocialJobs } from "../social/store";
 import { runDueSources } from "./scheduler";
 
 const INTERVAL_MS = 60_000;
@@ -24,8 +25,9 @@ export function startInlineScheduler(): void {
     }
     try {
       await runDueReminders();
+      await runSocialJobs({ limit: 10 });
     } catch (err) {
-      console.error("[scheduler] reminder pass failed:", err);
+      console.error("[scheduler] reminder or posting pass failed:", err);
     } finally {
       running = false;
     }

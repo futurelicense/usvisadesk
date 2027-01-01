@@ -1,5 +1,5 @@
 import { isSameOrigin } from "@/lib/request";
-import { startSession } from "@/server/auth";
+import { startSession, SuspendedError } from "@/server/auth";
 import { appOrigin, safeNext } from "@/server/origin";
 import { finishAuthentication } from "@/server/passkeys";
 
@@ -13,6 +13,11 @@ export async function POST(request: Request) {
     userId = null;
   }
   if (!userId) return Response.json({ error: "That passkey wasn't recognized." }, { status: 401 });
-  await startSession(userId);
+  try {
+    await startSession(userId);
+  } catch (err) {
+    if (err instanceof SuspendedError) return Response.json({ error: err.message }, { status: 403 });
+    throw err;
+  }
   return Response.json({ next: safeNext(body?.next) });
 }

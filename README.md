@@ -153,6 +153,20 @@ New workspaces get a 14-day trial with every feature, then ₦3,500 a month thro
 - **Google**: set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, and add `https://<your domain>/api/auth/google/callback` as a redirect URI. Only verified Google emails are accepted. If an unverified password account already used that email, Google takes it over and the old password and sessions are removed.
 - **Passkeys**: added in Settings, used from "Continue with Passkey". They're tied to the site's hostname, so set `APP_URL` to the public address in production.
 
+### Direct posting
+
+From the Studio's Share step (and the infographic maker's **Post** button), a reel or photo goes straight to connected accounts. People connect accounts in **Settings → Connected accounts**.
+
+- **YouTube Shorts**: any reel (vertical, up to 3 minutes) is a Short. Uploads use the resumable upload API. Each Google Cloud project gets about 100 uploads a day by default, so `YOUTUBE_UPLOADS_PER_DAY` (95) caps the whole platform; ask Google for more quota as you grow.
+- **TikTok**: Direct Post. Until TikTok audits the app, posts can only be private ("Only me") and at most 5 accounts can post a day. The post form follows TikTok's rules: the person picks who can view it (no default), comment/duet/stitch follow the account's own settings, and promotional content must be disclosed.
+- **Instagram**: Reels and photos, for Business or Creator accounts only. Instagram downloads the file from a one-time public link (`/api/social/file/<token>`), so `APP_URL` must be the public https address. Serving more than your own accounts needs Meta App Review.
+
+How it works: the browser makes the MP4 (or JPEG), uploads it in 4 MB parts, and the server posts it step by step. The steps run from the scheduler (`npm run worker`, `RUN_SCHEDULER=1`, or `/api/cron/reminders` every minute), so posting carries on if the person closes the page. Tokens are stored encrypted with `SOCIAL_TOKEN_KEY`; files are deleted once posted, or after a day. The accuracy check applies as for downloads, and a post counts as shared when it goes live.
+
+### Admin dashboard
+
+Platform admins get `/admin`: an overview (accounts, active people, paying and trial workspaces, money in, shares, direct posting, AI and voiceover use, source health), lists of users and workspaces with search, a page per workspace, and direct-posting health. Admins can extend a trial, sign someone out everywhere, and suspend or restore an account (suspended people can't sign in by any method). Each action is logged with the admin's name and shown on the overview.
+
 ## Permissions
 
 - The source catalog, niches, and refresh controls are for platform admins only (`users.is_platform_admin`). Each Server Action rechecks this.
@@ -189,6 +203,11 @@ See `.env.example`.
 | `PAYSTACK_SECRET_KEY` | Turns on payments. |
 | `PAYSTACK_PLAN_CODE` | Optional Paystack plan for automatic monthly renewals. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Turn on "Continue with Google". |
+| `SOCIAL_TOKEN_KEY` | Base64 of 32 random bytes. Encrypts connected accounts' tokens; required for direct posting. Changing it disconnects every account. |
+| `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET` | YouTube posting (falls back to the Google sign-in client). |
+| `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` | TikTok posting. |
+| `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET`, `INSTAGRAM_GRAPH_VERSION` | Instagram posting. |
+| `SOCIAL_POSTS_PER_WORKSPACE_PER_DAY`, `YOUTUBE_UPLOADS_PER_DAY` | Direct posting limits (defaults 30 per workspace and 95 YouTube uploads across the platform). |
 
 ## Notes
 

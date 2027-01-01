@@ -7,6 +7,7 @@
 import { sql } from "../src/server/db";
 import { runDueSources } from "../src/server/ingest/scheduler";
 import { runDueReminders } from "../src/server/schedule";
+import { runSocialJobs } from "../src/server/social/store";
 
 const INTERVAL_MS = Number(process.env.WORKER_INTERVAL_MS) || 60_000;
 let stopping = false;
@@ -25,6 +26,11 @@ async function tick() {
     if (r.reminded) console.log(`${new Date().toISOString()} reminders: ${r.reminded} due, ${r.sent} pushes sent, ${r.failed} failed`);
   } catch (err) {
     console.error("Reminder pass failed:", err);
+  }
+  try {
+    await runSocialJobs({ limit: 10 });
+  } catch (err) {
+    console.error("Posting pass failed:", err);
   }
   if (!stopping) setTimeout(tick, INTERVAL_MS);
 }

@@ -52,6 +52,8 @@ import { ACCEPTED_TYPES } from "@/lib/studio/image-client";
 import type { DesignImage } from "@/lib/studio/types";
 import { celebrateResponse } from "@/components/shell/celebrate";
 import { PlanButton } from "@/components/schedule/PlanButton";
+import { PostDirect } from "@/components/social/PostDirect";
+import { toJpeg } from "@/components/social/upload";
 import { Icon } from "@/components/shell/icons";
 
 type PanelTab = "write" | "design" | "images" | "share";
@@ -199,7 +201,7 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
   // The tools panel shows one group at a time, so editing never means scrolling far from the canvas.
   // A reminder opens the draft straight on its share step.
   const [panelTab, setPanelTab] = useState<PanelTab>(postPlan && start.kind === "draft" ? "share" : "write");
-  const postPlanRef = useRef(start.kind === "draft" ? postPlan : null);
+  const [activePlan, setActivePlan] = useState(start.kind === "draft" ? postPlan : null);
   const [queueOpen, setQueueOpen] = useState(false);
   const [reelProgress, setReelProgress] = useState<number | null>(null);
   const [lastReel, setLastReel] = useState<{ blob: Blob; name: string; design: Design } | null>(null);
@@ -425,7 +427,7 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
       saveTimer.current = null;
     }
     // A reminder's plan belongs to the draft it opened.
-    postPlanRef.current = null;
+    setActivePlan(null);
     dirty.current = false;
     subjectCount.current += 1;
     subjectRef.current = next.item?.id ?? `original-${subjectCount.current}`;
@@ -887,7 +889,41 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
     setSelectedImage(null);
   }
 
-  const publishUrl = (id: string) => `/api/drafts/${id}/publish${postPlanRef.current ? `?plan=${postPlanRef.current}` : ""}`;
+  const publishUrl = (id: string) => `/api/drafts/${id}/publish${activePlan ? `?plan=${activePlan}` : ""}`;
+
+  /** The reel as an MP4 for direct posting; platforms don't take WebM. */
+  async function reelForPosting(onProgress: (p: number) => void): Promise<Blob> {
+    if (!design || !reelContent) throw new Error("Switch to Reel first.");
+    const assets = reelAssets.current ?? (await loadReelAssets(design, brand));
+    let content = reelContent;
+    if (narrated && !soundFresh) {
+      const made = await makeVoiceover();
+      if (!made) throw new Error("The voiceover couldn't be made.");
+      content = { ...reelContent, timing: made };
+    }
+    const { blob, extension } = await encodeReel(content, assets, REEL_FPS, onProgress);
+    if (extension !== "mp4") throw new Error("This browser can only make WebM videos, which these platforms don't take. Use Chrome, Edge or Safari.");
+    return blob;
+  }
+
+  /** The still post as a JPEG, which Instagram needs. */
+  async function imageForPosting(): Promise<Blob> {
+    const node = stageRef.current;
+    if (!node || !design) throw new Error("Nothing to post.");
+    setSelected(null);
+    setSelectedImage(null);
+    setEditing(null);
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    const png = await toBlob(node, {
+      width: format.width,
+      height: format.height,
+      pixelRatio: 1,
+      cacheBust: true,
+      filter: (el) => !(el instanceof HTMLElement && el.dataset.exportIgnore === "true"),
+    });
+    if (!png) throw new Error("Couldn't make the image.");
+    return toJpeg(png);
+  }
 
   async function exportReel() {
     if (!design || !canExport || !reelContent) return;
@@ -2090,6 +2126,22 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
                     <p className="panel-status" role="status">
                       {notice}
                     </p>
+                  </section>
+                  <section className="panel-direct">
+                    <h2>Post directly</h2>
+                    <PostDirect
+                      kind={reel ? "video" : "image"}
+                      makeFile={reel ? reelForPosting : () => imageForPosting()}
+                      ensureItem={async () => {
+                        const id = await ensureDraft();
+                        return id ? { draftId: id } : null;
+                      }}
+                      caption={design ? buildCaption(design, item) : ""}
+                      title={design?.headline ?? ""}
+                      planId={activePlan}
+                      blocked={!canExport ? "Tick the accuracy check above first." : overflowing && !reel ? "Some text doesn't fit the graphic. Shorten it first." : null}
+                      lengthSec={reel && reelContent ? reelLength(reelContent) : undefined}
+                    />
                   </section>
                   <section className="panel-plan">
                     <h2>Post it later</h2>

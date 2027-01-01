@@ -5,7 +5,11 @@ import "../platform.css";
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const user = await requireAdmin();
   const links: ShellLink[] = [
-    { href: "/admin", label: "Sources", icon: "rss" },
+    { href: "/admin", label: "Overview", icon: "chart", exact: true },
+    { href: "/admin/users", label: "Users", icon: "me" },
+    { href: "/admin/workspaces", label: "Workspaces", icon: "card" },
+    { href: "/admin/posting", label: "Posting", icon: "share" },
+    { href: "/admin/sources", label: "Sources", icon: "rss" },
     { href: "/admin/niches", label: "Industries", icon: "admin" },
     { href: "/updates", label: "Back to Today", icon: "today" },
   ];

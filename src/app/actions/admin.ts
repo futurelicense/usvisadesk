@@ -83,14 +83,14 @@ async function handleSourceForm(form: FormData): Promise<Omit<SourceFormState, "
       // A new feed must preview cleanly before it can be enabled.
       if (intent === "enable" && input.connector !== "reference") await previewSource(input);
       const newId = await createSource(input, intent === "enable");
-      revalidatePath("/admin");
+      revalidatePath("/admin/sources");
       redirect(`/admin/sources/${newId}?created=1`);
     }
   } catch (err) {
     if ((err as { digest?: string }).digest?.startsWith("NEXT_REDIRECT")) throw err;
     return { error: message(err) };
   }
-  revalidatePath("/admin");
+  revalidatePath("/admin/sources");
   revalidatePath(`/admin/sources/${id}`);
   return {};
 }
@@ -100,7 +100,7 @@ export async function changeSourceStatus(form: FormData): Promise<void> {
   const id = String(form.get("id") ?? "");
   const status = form.get("status") === "paused" ? "paused" : "active";
   await setSourceStatus(id, status);
-  revalidatePath("/admin");
+  revalidatePath("/admin/sources");
   revalidatePath(`/admin/sources/${id}`);
 }
 
@@ -109,7 +109,7 @@ export async function refreshNow(form: FormData): Promise<void> {
   const id = String(form.get("id") ?? "");
   const source = await getSource(id);
   if (source?.status === "active") await refreshSource(id, "manual");
-  revalidatePath("/admin");
+  revalidatePath("/admin/sources");
   revalidatePath(`/admin/sources/${id}`);
 }
 

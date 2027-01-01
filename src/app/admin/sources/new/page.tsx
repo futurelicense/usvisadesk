@@ -9,7 +9,7 @@ export default function NewSourcePage() {
     <>
       <header className="page-head">
         <p className="muted small">
-          <Link href="/admin">Sources</Link> /
+          <Link href="/admin/sources">Sources</Link> /
         </p>
         <h1>Add a source</h1>
         <p className="muted">

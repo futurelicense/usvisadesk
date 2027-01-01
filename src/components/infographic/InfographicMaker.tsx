@@ -4,6 +4,8 @@ import { toBlob } from "html-to-image";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PlanButton } from "@/components/schedule/PlanButton";
+import { PostDirectButton } from "@/components/social/PostDirectButton";
+import { toJpeg } from "@/components/social/upload";
 import { Icon } from "@/components/shell/icons";
 import {
   amountOf,
@@ -505,6 +507,21 @@ export function InfographicMaker({ initial, id: initialId, updateId, lane, sourc
         </button>
         <span className="im-spacer" />
         <PlanButton kind="infographic" itemId={id} ensureItem={ensureSaved} className="im-plan" buttonClass="s-btn" />
+        <PostDirectButton
+          kind="image"
+          makeFile={async () => {
+            const blob = await render();
+            if (!blob) throw new Error("Couldn't make the image.");
+            return toJpeg(blob);
+          }}
+          ensureItem={async () => {
+            const saved = await ensureSaved();
+            return saved ? { infographicId: saved } : null;
+          }}
+          caption={[spec.stat.label || spec.title, spec.source].filter(Boolean).join("\n\n")}
+          title={spec.title || spec.stat.label || ""}
+          planId={postPlan}
+        />
         <button type="button" className="s-btn" onClick={() => void share()} disabled={busy}>
           <Icon name="share" size={16} /> Share
         </button>

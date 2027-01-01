@@ -1873,3 +1873,15 @@
   align-items: center;
   gap: 0.35rem;
 }
+
+.panel-direct {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.panel-direct h2 {
+  margin: 0;
+}

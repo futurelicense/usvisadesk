@@ -17,6 +17,8 @@ export interface ShellLink {
   icon: IconName;
   /** Paths that also count as this section, e.g. /drafts for the Library. */
   also?: string[];
+  /** Only this exact path, not the pages under it. */
+  exact?: boolean;
 }
 
 interface Props {
@@ -41,7 +43,7 @@ const ME: ShellLink = { href: "/me", label: "Me", icon: "me", also: ["/workspace
 const isActive = (pathname: string, link: ShellLink) =>
   [link.href, ...(link.also ?? [])].some((h) => {
     const path = h.split("?")[0];
-    return pathname === path || pathname.startsWith(`${path}/`);
+    return pathname === path || (!link.exact && pathname.startsWith(`${path}/`));
   });
 
 /** Icon rail on wide screens, bottom bar on phones, an account menu, and the Make sheet. */

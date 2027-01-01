@@ -9,6 +9,7 @@ import {
   recordFailedAttempt,
   reservedAdminEmails,
   startSession,
+  SuspendedError,
   tooManyAttempts,
   verifyPassword,
 } from "@/server/auth";
@@ -68,7 +69,12 @@ export async function signIn(_prev: AuthState, form: FormData): Promise<AuthStat
   }
 
   clearAttempts(email);
-  await startSession(user.id);
+  try {
+    await startSession(user.id);
+  } catch (err) {
+    if (err instanceof SuspendedError) return { error: err.message, email };
+    throw err;
+  }
   redirect(safeNext(form.get("next")));
 }
 

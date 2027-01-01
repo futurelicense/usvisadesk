@@ -60,7 +60,7 @@ export default async function SourcePage({
       <header className="page-head row">
         <div>
           <p className="muted small">
-            <Link href="/admin">Sources</Link> /
+            <Link href="/admin/sources">Sources</Link> /
           </p>
           <h1>{source.name}</h1>
           <p className="muted">

@@ -2,12 +2,17 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LanesForm } from "@/components/forms/LanesForm";
 import { PasskeyManager } from "@/components/forms/PasskeyManager";
+import { ConnectedAccounts } from "@/components/social/ConnectedAccounts";
 import { WorkspaceForm } from "@/components/forms/WorkspaceForm";
 import { Icon } from "@/components/shell/icons";
 import { PLAN_LABEL } from "@/lib/billing";
 import { getBilling } from "@/server/billing";
 import { listNiches, nicheSources } from "@/server/feed";
 import { listPasskeys } from "@/server/passkeys";
+import { isPlatform, PLATFORM_SHORT, PLATFORMS } from "@/lib/social";
+import { hasSecretKey } from "@/server/secret-box";
+import { PROVIDERS } from "@/server/social";
+import { listAccounts } from "@/server/social/store";
 import { followedSourceIds, MAX_LANES, requireWorkspace } from "@/server/workspace";
 import "./settings.css";
 
@@ -16,15 +21,27 @@ export const dynamic = "force-dynamic";
 
 const longDate = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
-export default async function SettingsPage() {
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ connected?: string; social_error?: string }> }) {
+  const q = await searchParams;
   const ctx = await requireWorkspace("/workspace");
   const { workspace, niches, user } = ctx;
-  const [followedIds, allNiches, passkeys, billing] = await Promise.all([
+  const [followedIds, allNiches, passkeys, billing, socialAccounts] = await Promise.all([
     followedSourceIds(workspace.id),
     listNiches(),
     listPasskeys(user.id),
     getBilling(workspace.id),
+    listAccounts(workspace.id),
   ]);
+  const keyReady = hasSecretKey();
+  const socialPlatforms = Object.fromEntries(
+    PLATFORMS.map((p) => [p, { ready: keyReady && PROVIDERS[p].configured(), missing: keyReady ? PROVIDERS[p].missing() : "Set SOCIAL_TOKEN_KEY first." }]),
+  ) as Record<(typeof PLATFORMS)[number], { ready: boolean; missing: string }>;
+  const socialNotice =
+    typeof q.social_error === "string"
+      ? { tone: "warn" as const, text: q.social_error.slice(0, 300) }
+      : isPlatform(q.connected)
+        ? { tone: "ok" as const, text: `${PLATFORM_SHORT[q.connected]} connected. You can post to it from the Studio's Share step.` }
+        : null;
   const followed = new Set(followedIds);
   const lanes = await Promise.all(
     niches.map(async (n) => ({
@@ -66,6 +83,7 @@ export default async function SettingsPage() {
         <a href="#lanes">Industries</a>
         <a href="#sources">Sources</a>
         <a href="#brand">Brand</a>
+        <a href="#connections">Connected accounts</a>
         <a href="#passkeys">Passkeys</a>
         <Link href="/billing">Plan</Link>
       </nav>
@@ -88,6 +106,8 @@ export default async function SettingsPage() {
       />
 
       <WorkspaceForm key={lanes.map((l) => l.id).join()} name={workspace.name} brand={workspace.brand} lanes={lanes} />
+
+      <ConnectedAccounts initial={socialAccounts} platforms={socialPlatforms} notice={socialNotice} />
 
       <PasskeyManager initial={passkeys} />
     </div>

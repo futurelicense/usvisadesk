@@ -40,8 +40,16 @@ export async function verifyPassword(password: string, stored: string): Promise<
 
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
+export class SuspendedError extends Error {
+  constructor() {
+    super("This account is suspended. Contact support if you think this is a mistake.");
+  }
+}
+
 /** Starts a session. Call only from a Server Action or Route Handler, where cookies can be set. */
 export async function startSession(userId: string): Promise<void> {
+  const [u] = await sql<{ suspended_at: Date | null }[]>`select suspended_at from users where id = ${userId}`;
+  if (u?.suspended_at) throw new SuspendedError();
   const token = randomBytes(32).toString("base64url");
   const expires = new Date(Date.now() + SESSION_DAYS * 86_400_000);
   await sql`insert into sessions (token_hash, user_id, expires_at) values (${hashToken(token)}, ${userId}, ${expires})`;
@@ -72,8 +80,10 @@ export const getCurrentUser = cache(async (): Promise<User | null> => {
   const [row] = await sql<{ id: string; email: string; name: string; is_platform_admin: boolean }[]>`
     select u.id, u.email, u.name, u.is_platform_admin
       from sessions s join users u on u.id = s.user_id
-     where s.token_hash = ${hashToken(token)} and s.expires_at > now()`;
+     where s.token_hash = ${hashToken(token)} and s.expires_at > now() and u.suspended_at is null`;
   if (!row) return null;
+  // For the admin dashboard; written at most once an hour per person.
+  void sql`update users set last_seen_at = now() where id = ${row.id} and (last_seen_at is null or last_seen_at < now() - interval '1 hour')`.catch(() => null);
   return {
     id: row.id,
     email: row.email,
