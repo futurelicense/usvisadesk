@@ -1,3 +1,4 @@
+import { runDueReminders } from "../schedule";
 import { runDueSources } from "./scheduler";
 
 const INTERVAL_MS = 60_000;
@@ -20,6 +21,11 @@ export function startInlineScheduler(): void {
       }
     } catch (err) {
       console.error("[scheduler] refresh pass failed:", err);
+    }
+    try {
+      await runDueReminders();
+    } catch (err) {
+      console.error("[scheduler] reminder pass failed:", err);
     } finally {
       running = false;
     }

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { PushToggle } from "@/components/schedule/PushToggle";
 import { Icon } from "@/components/shell/icons";
 import { buzz, readGoal } from "@/components/shell/celebrate";
 import { useClientValue } from "@/components/shell/useClient";
@@ -182,7 +183,14 @@ export function MeHub({ activity, name, email, workspace }: { activity: Activity
         </section>
       ) : null}
 
+      <section className="me-reminders" aria-label="Reminders">
+        <PushToggle />
+      </section>
+
       <nav className="me-links" aria-label="Account">
+        <Link href="/library?show=planned">
+          <Icon name="clock" /> Planned posts <Icon name="chevron-right" size={18} />
+        </Link>
         <Link href="/workspace#lanes">
           <Icon name="today" /> Industries and sources <Icon name="chevron-right" size={18} />
         </Link>

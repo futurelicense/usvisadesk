@@ -36,7 +36,10 @@ type IconName =
   | "sparkle"
   | "image"
   | "chevron-down"
-  | "chevron-right";
+  | "chevron-right"
+  | "clock"
+  | "bell"
+  | "calendar";
 
 const PATHS: Record<Exclude<IconName, "google" | "whatsapp" | "bookmark-filled">, string> = {
   today: "M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm3 8h3v3H8z",
@@ -65,6 +68,9 @@ const PATHS: Record<Exclude<IconName, "google" | "whatsapp" | "bookmark-filled">
   passkey: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-6 9a6 6 0 0 1 9-5.2M18 12a2.5 2.5 0 0 0-1 4.8V21l1.5 1 1.5-1v-1l-1-1 1-1v-1.2A2.5 2.5 0 0 0 18 12Z",
   me: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0",
   check: "m5 12 5 5L20 7",
+  clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 7v5l3 2",
+  bell: "M6 16V11a6 6 0 1 1 12 0v5l2 2H4l2-2ZM10 21h4",
+  calendar: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4",
   trash: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3",
   card: "M3 6h18v12H3zM3 10h18M7 15h3",
   copy: "M9 9h11v11H9zM5 15H4V4h11v1",

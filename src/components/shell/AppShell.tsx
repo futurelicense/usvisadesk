@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { signOut } from "@/app/actions/auth";
+import { DueWatcher } from "@/components/schedule/DueWatcher";
 import { Icon, type IconName } from "./icons";
 import { Logo } from "./Logo";
 import { buzz } from "./celebrate";
@@ -187,6 +188,7 @@ export function AppShell({ links, user, context, banner, showMake = true, childr
         ) : null}
         {children}
       </div>
+      <DueWatcher />
 
       <nav className={`s-bottom${tucked && !make ? " tucked" : ""}`} aria-label="Main" onClick={(e) => (e.target as HTMLElement).closest("a, button") && buzz(6)}>
         {primary.slice(0, 2).map((link) => {

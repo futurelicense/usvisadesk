@@ -86,7 +86,7 @@ Pick one:
 
 - `RUN_SCHEDULER=1` makes the web server refresh sources itself, which suits a single server.
 - `npm run worker` runs a separate background refresher.
-- A host's cron can call `GET /api/cron/refresh` with `Authorization: Bearer $CRON_SECRET`.
+- A host's cron can call `GET /api/cron/refresh` with `Authorization: Bearer $CRON_SECRET`. It also sends due post reminders; `/api/cron/reminders` sends only those, for a once-a-minute cron.
 
 These can run together safely. `npm run ingest` runs one pass from the command line (`-- --all` refreshes everything).
 
@@ -127,6 +127,16 @@ The Studio can turn any post into a reel: a 1080×1920 MP4 made in the browser, 
 - **Voiceovers** use Azure Speech and need `AZURE_SPEECH_KEY` and `AZURE_SPEECH_REGION` (for example `eastus`). The narration starts from the post's own words and the editor can change it. The reel is timed to the voice, with captions that follow it word by word. Voices include Nigerian English (Ezinne, Abeo), American and British.
 - Speech is cached in `voice_clips`, so the same sentence in the same voice is only paid for once. Usage is capped by `VOICE_CHARS_PER_WORKSPACE_PER_DAY` (default 20,000 characters, about 40 reels) and a server-wide `VOICE_CHARS_PER_HOUR` (default 200,000).
 - MP4s use H.264 and AAC sound. Browsers that can't make AAC (open-source Chromium on Linux) fall back to Opus sound and say so.
+
+### Scheduling and reminders
+
+Any post or infographic can be planned for a time from its Share step ("Schedule for later"). Nothing posts by itself: at that time the person who planned it gets a reminder, and "Post now" opens the editor on its Share step, where the phone's share sheet posts it in one tap. Sharing finishes that plan; later plans for the same post (another channel, another day) stay open.
+
+- **Planner**: Library → Planned lists what's due, what's coming, and what was posted this week, with Post now, +1 hour, Move and Add to calendar.
+- **In the app**: a "Time to post" card appears on any page when a plan falls due. This works with no setup.
+- **Phone reminders** use Web Push. Run `npm run vapid:keys` once and set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (a `mailto:` or `https://` address). People turn them on per device from Me or the plan sheet. Pushes carry no content: the service worker (`public/sw.js`) fetches the reminder with the person's own session, so post titles never pass through the push service. On iPhone, reminders need Syntra added to the Home Screen (iOS 16.4+).
+- **Calendar**: every plan can be downloaded as a calendar file with an alarm, for phones without push.
+- Reminders go out from the same scheduler as source refreshes (`RUN_SCHEDULER=1`, `npm run worker`, or `/api/cron/refresh`). For on-time reminders with a host cron, call `GET /api/cron/reminders` with `Authorization: Bearer $CRON_SECRET` every minute. Each plan is claimed before its push goes out, so overlapping runs remind once.
 
 ### Plans and payments
 
@@ -174,6 +184,7 @@ See `.env.example`.
 | `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION` | Turn on voiceovers for reels. |
 | `AZURE_SPEECH_ENDPOINT` | Optional: a private or sovereign-cloud speech endpoint. |
 | `VOICE_CHARS_PER_WORKSPACE_PER_DAY`, `VOICE_CHARS_PER_HOUR` | Voiceover limits, in characters (defaults 20,000 and 200,000). |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Turn on phone reminders for scheduled posts. Make the keys once with `npm run vapid:keys`; changing them signs every device out of reminders. |
 | `APP_URL` | The public address, e.g. `https://syntra.example`. Used for passkeys and the Google and Paystack return links. |
 | `PAYSTACK_SECRET_KEY` | Turns on payments. |
 | `PAYSTACK_PLAN_CODE` | Optional Paystack plan for automatic monthly renewals. |

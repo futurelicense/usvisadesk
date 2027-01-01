@@ -18,7 +18,7 @@ export default async function InfographicPage({ searchParams }: { searchParams: 
   const id = one(params.id);
   const updateParam = one(params.update);
   const query = new URLSearchParams(
-    Object.entries({ id, update: updateParam, lane: one(params.lane), new: one(params.new) }).filter(([, v]) => v) as [string, string][],
+    Object.entries({ id, update: updateParam, lane: one(params.lane), new: one(params.new), post: one(params.post) }).filter(([, v]) => v) as [string, string][],
   ).toString();
   const ctx = await requireWorkspace(`/infographic${query ? `?${query}` : ""}`);
   const lane = laneFor(ctx, one(params.lane));
@@ -39,6 +39,7 @@ export default async function InfographicPage({ searchParams }: { searchParams: 
       lane={lane.id === ctx.niche.id ? undefined : lane.slug}
       sourceLabel={sourceLabel}
       aiEnabled={isAiConfigured() && process.env.AI_DRAFTING !== "off"}
+      postPlan={saved ? (one(params.post) ?? null) : null}
     />
   );
 }

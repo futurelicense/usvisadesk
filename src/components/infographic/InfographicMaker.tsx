@@ -3,6 +3,7 @@
 import { toBlob } from "html-to-image";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { PlanButton } from "@/components/schedule/PlanButton";
 import { Icon } from "@/components/shell/icons";
 import {
   amountOf,
@@ -29,6 +30,8 @@ interface Props {
   lane?: string;
   sourceLabel: string | null;
   aiEnabled: boolean;
+  /** Opened from a reminder: the plan to finish when this is shared. */
+  postPlan?: string | null;
 }
 
 async function readJson<T>(res: Response): Promise<T | null> {
@@ -40,7 +43,7 @@ async function readJson<T>(res: Response): Promise<T | null> {
 }
 
 /** Templates on the left, the infographic in the middle, settings for the selected block on the right. */
-export function InfographicMaker({ initial, id: initialId, updateId, lane, sourceLabel, aiEnabled }: Props) {
+export function InfographicMaker({ initial, id: initialId, updateId, lane, sourceLabel, aiEnabled, postPlan = null }: Props) {
   const [spec, setSpec] = useState<InfoSpec>(initial);
   const [history, setHistory] = useState<InfoSpec[]>([]);
   const [selected, setSelected] = useState<InfoBlock>("stat");
@@ -187,8 +190,15 @@ export function InfographicMaker({ initial, id: initialId, updateId, lane, sourc
   async function markPublished() {
     dirty.current = dirty.current || !idRef.current;
     if (await saveNow()) {
-      if (idRef.current) await celebrateResponse(await fetch(`/api/infographics/${idRef.current}/publish`, { method: "POST" }).catch(() => null));
+      if (idRef.current) await celebrateResponse(await fetch(`/api/infographics/${idRef.current}/publish${postPlan ? `?plan=${postPlan}` : ""}`, { method: "POST" }).catch(() => null));
     }
+  }
+
+  /** Saves first if needed, so it can be scheduled. */
+  async function ensureSaved(): Promise<string | null> {
+    dirty.current = dirty.current || !idRef.current;
+    await saveNow();
+    return idRef.current;
   }
 
   const fileName = () => `${(spec.stat.label || spec.title || "infographic").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 50)}.png`;
@@ -494,6 +504,7 @@ export function InfographicMaker({ initial, id: initialId, updateId, lane, sourc
           <Icon name={preview ? "eye-off" : "eye"} size={16} /> {preview ? "Edit" : "Preview"}
         </button>
         <span className="im-spacer" />
+        <PlanButton kind="infographic" itemId={id} ensureItem={ensureSaved} className="im-plan" buttonClass="s-btn" />
         <button type="button" className="s-btn" onClick={() => void share()} disabled={busy}>
           <Icon name="share" size={16} /> Share
         </button>

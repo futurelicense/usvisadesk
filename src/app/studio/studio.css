@@ -1848,3 +1848,28 @@
   background: var(--white);
   font-size: 0.9rem;
 }
+
+/* Share step: native share and scheduling */
+
+.studio .share-native {
+  width: 100%;
+  justify-content: center;
+}
+
+.panel-plan {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.panel-plan h2 {
+  margin: 0;
+}
+
+.panel-plan .plan-button .ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}

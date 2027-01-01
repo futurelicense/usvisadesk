@@ -1,6 +1,6 @@
 "use client";
 
-import { toPng } from "html-to-image";
+import { toBlob, toPng } from "html-to-image";
 import Link from "next/link";
 import {
   type ChangeEvent,
@@ -51,6 +51,7 @@ import { ImagePrepDialog, type PrepSource } from "./ImagePrepDialog";
 import { ACCEPTED_TYPES } from "@/lib/studio/image-client";
 import type { DesignImage } from "@/lib/studio/types";
 import { celebrateResponse } from "@/components/shell/celebrate";
+import { PlanButton } from "@/components/schedule/PlanButton";
 import { Icon } from "@/components/shell/icons";
 
 type PanelTab = "write" | "design" | "images" | "share";
@@ -93,6 +94,8 @@ interface StudioProps {
   workspaceName: string;
   /** The workspace's industry: disclaimer, template names, and whether checks are required. */
   industry: IndustrySettings;
+  /** Opened from a reminder: the plan to finish when this draft is shared. */
+  postPlan?: string | null;
 }
 
 const TABS: { id: QueueTab; label: string }[] = [
@@ -158,7 +161,7 @@ async function readJson<T>(res: Response): Promise<T | null> {
   return (await res.json().catch(() => null)) as T | null;
 }
 
-export default function Studio({ items, draftsByUpdate, initialBrand, start, aiEnabled, voiceEnabled = false, workspaceName, industry }: StudioProps) {
+export default function Studio({ items, draftsByUpdate, initialBrand, start, aiEnabled, voiceEnabled = false, workspaceName, industry, postPlan = null }: StudioProps) {
   const templates = useMemo(() => templatesFor(industry), [industry]);
   const [brand, setBrand] = useState<Brand>(initialBrand);
   const [item, setItem] = useState<UpdateItem | null>(start.kind === "update" || start.kind === "draft" ? start.item : null);
@@ -194,9 +197,12 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
   const [beforeAi, setBeforeAi] = useState<Design | null>(null);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   // The tools panel shows one group at a time, so editing never means scrolling far from the canvas.
-  const [panelTab, setPanelTab] = useState<PanelTab>("write");
+  // A reminder opens the draft straight on its share step.
+  const [panelTab, setPanelTab] = useState<PanelTab>(postPlan && start.kind === "draft" ? "share" : "write");
+  const postPlanRef = useRef(start.kind === "draft" ? postPlan : null);
   const [queueOpen, setQueueOpen] = useState(false);
   const [reelProgress, setReelProgress] = useState<number | null>(null);
+  const [lastReel, setLastReel] = useState<{ blob: Blob; name: string; design: Design } | null>(null);
   // Sound for the reel: the voiceover (made on request, since it costs money) and the music.
   const [timing, setTiming] = useState<(ReelTiming & { key: string }) | null>(null);
   const [voiceBusy, setVoiceBusy] = useState(false);
@@ -418,6 +424,8 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
       clearTimeout(saveTimer.current);
       saveTimer.current = null;
     }
+    // A reminder's plan belongs to the draft it opened.
+    postPlanRef.current = null;
     dirty.current = false;
     subjectCount.current += 1;
     subjectRef.current = next.item?.id ?? `original-${subjectCount.current}`;
@@ -879,6 +887,8 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
     setSelectedImage(null);
   }
 
+  const publishUrl = (id: string) => `/api/drafts/${id}/publish${postPlanRef.current ? `?plan=${postPlanRef.current}` : ""}`;
+
   async function exportReel() {
     if (!design || !canExport || !reelContent) return;
     setNotice(null);
@@ -892,9 +902,12 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
         content = { ...reelContent, timing: made };
       }
       const { blob, extension, audio } = await encodeReel(content, assets, REEL_FPS, setReelProgress);
+      const name = `reel-${design.template}-${draftIdRef.current?.slice(0, 8) ?? "draft"}.${extension}`;
+      // Kept so "Share reel" can send it without making it again (sharing needs a fresh tap).
+      setLastReel({ blob, name, design });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
-      link.download = `reel-${design.template}-${draftIdRef.current?.slice(0, 8) ?? "draft"}.${extension}`;
+      link.download = name;
       link.href = url;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 30_000);
@@ -905,7 +918,7 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
           ? "Reel downloaded as MP4. Post it to Reels, TikTok, Shorts or WhatsApp Status."
           : "Reel downloaded as WebM. This browser can't make MP4; use Chrome, Edge or Safari for an MP4 most apps accept.",
       );
-      if (draftIdRef.current) void fetch(`/api/drafts/${draftIdRef.current}/publish`, { method: "POST" }).catch(() => null).then(celebrateResponse);
+      if (draftIdRef.current) void fetch(publishUrl(draftIdRef.current), { method: "POST" }).catch(() => null).then(celebrateResponse);
     } catch (e) {
       setNotice(
         e instanceof Error && e.message === "unsupported"
@@ -918,6 +931,56 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
       );
     } finally {
       setReelProgress(null);
+    }
+  }
+
+  /** Saves the draft if it isn't yet, so it can be scheduled. */
+  async function ensureDraft(): Promise<string | null> {
+    if (!draftIdRef.current) dirty.current = true;
+    await flush();
+    return draftIdRef.current;
+  }
+
+  const canShareFiles = typeof navigator !== "undefined" && typeof navigator.canShare === "function";
+
+  /** Opens the phone's share sheet with the file and caption. Falls back to a download. */
+  async function shareFile(blob: Blob, name: string): Promise<boolean> {
+    if (!design) return false;
+    const file = new File([blob], name, { type: blob.type });
+    if (!navigator.canShare?.({ files: [file] })) return false;
+    try {
+      await navigator.share({ files: [file], text: buildCaption(design, item) });
+      setNotice("Shared.");
+      if (draftIdRef.current) void fetch(publishUrl(draftIdRef.current), { method: "POST" }).catch(() => null).then(celebrateResponse);
+    } catch (error) {
+      if ((error as Error)?.name !== "AbortError") setNotice("Sharing didn't work. Download it instead.");
+    }
+    return true;
+  }
+
+  async function sharePng() {
+    const node = stageRef.current;
+    if (!node || !design || !canExport) return;
+    setExporting(true);
+    setSelected(null);
+    setSelectedImage(null);
+    setEditing(null);
+    setNotice(null);
+    try {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      const blob = await toBlob(node, {
+        width: format.width,
+        height: format.height,
+        pixelRatio: 1,
+        cacheBust: true,
+        filter: (el) => !(el instanceof HTMLElement && el.dataset.exportIgnore === "true"),
+      });
+      if (!blob) throw new Error();
+      if (!(await shareFile(blob, `post-${design.template}-${design.format}.png`))) setNotice("This browser can't share files. Download the PNG instead.");
+    } catch {
+      setNotice("Sharing didn't work. Download the PNG instead.");
+    } finally {
+      setExporting(false);
     }
   }
 
@@ -944,7 +1007,7 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
       link.click();
       setNotice("PNG downloaded.");
       // The Library lists downloaded posts as published.
-      if (draftIdRef.current) void fetch(`/api/drafts/${draftIdRef.current}/publish`, { method: "POST" }).catch(() => null).then(celebrateResponse);
+      if (draftIdRef.current) void fetch(publishUrl(draftIdRef.current), { method: "POST" }).catch(() => null).then(celebrateResponse);
     } catch {
       setNotice("Export failed. Please try again.");
     } finally {
@@ -957,7 +1020,7 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
     try {
       await navigator.clipboard.writeText(buildCaption(design, item));
       setNotice("Caption copied.");
-      if (draftIdRef.current) void fetch(`/api/drafts/${draftIdRef.current}/publish`, { method: "POST" }).catch(() => null).then(celebrateResponse);
+      if (draftIdRef.current) void fetch(publishUrl(draftIdRef.current), { method: "POST" }).catch(() => null).then(celebrateResponse);
     } catch {
       setNotice("Couldn't copy. Your browser blocked clipboard access.");
     }
@@ -2003,6 +2066,19 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
                         {exporting ? "Preparing…" : `Download ${format.width}×${format.height} PNG`}
                       </button>
                     )}
+                    {canShareFiles ? (
+                      reel ? (
+                        lastReel && lastReel.design === design ? (
+                          <button type="button" className="ghost share-native" disabled={!canExport} onClick={() => void shareFile(lastReel.blob, lastReel.name).then((ok) => ok || setNotice("This browser can't share videos. Use the downloaded file."))}>
+                            <Icon name="share" size={16} /> Share reel
+                          </button>
+                        ) : null
+                      ) : (
+                        <button type="button" className="ghost share-native" disabled={!canExport || exporting || overflowing} onClick={() => void sharePng()}>
+                          <Icon name="share" size={16} /> Share…
+                        </button>
+                      )
+                    ) : null}
                     <div className="button-row">
                       <button type="button" className="ghost" disabled={!canExport} onClick={() => void copyCaption()}>
                         Copy caption
@@ -2014,6 +2090,11 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
                     <p className="panel-status" role="status">
                       {notice}
                     </p>
+                  </section>
+                  <section className="panel-plan">
+                    <h2>Post it later</h2>
+                    <p className="panel-note">Pick a time and we&apos;ll remind you. Nothing posts by itself.</p>
+                    <PlanButton kind="draft" itemId={draftId} ensureItem={ensureDraft} />
                   </section>
                 </>
               ) : null}

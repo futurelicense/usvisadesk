@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { removeDraft, removeInfographic, toggleBookmark } from "@/app/actions/workspace";
 import { InfoMini } from "@/components/library/InfoMini";
+import { Planner } from "@/components/schedule/Planner";
 import { Icon } from "@/components/shell/icons";
 import { contentFingerprint } from "@/lib/studio/design";
 import { getStoredUpdate } from "@/server/feed";
 import { listInfographics } from "@/server/infographics";
+import { listPlans } from "@/server/schedule";
 import { listDrafts, requireWorkspace, savedUpdateIds } from "@/server/workspace";
 import "./library.css";
 
@@ -14,6 +16,7 @@ export const dynamic = "force-dynamic";
 
 const SHOWS = [
   { id: "all", label: "All" },
+  { id: "planned", label: "Planned" },
   { id: "drafts", label: "Drafts" },
   { id: "published", label: "Published" },
   { id: "saved", label: "Saved" },
@@ -39,11 +42,14 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
   const { show: raw } = await searchParams;
   const show: Show = SHOWS.some((s) => s.id === raw) ? (raw as Show) : "all";
   const ctx = await requireWorkspace("/library");
-  const [drafts, infographics, savedIds] = await Promise.all([
+  const [drafts, infographics, savedIds, plans] = await Promise.all([
     listDrafts(ctx.workspace.id),
     listInfographics(ctx.workspace.id),
     savedUpdateIds(ctx.workspace.id),
+    listPlans(ctx.workspace.id),
   ]);
+  const openPlans = plans.filter((p) => !p.doneAt);
+  const planned = new Set(openPlans.map((p) => `${p.kind}:${p.itemId}`));
   const saved = (await Promise.all(savedIds.slice(0, 100).map((id) => getStoredUpdate(id, ctx.niche)))).filter((i) => i !== null);
   const now = new Date();
 
@@ -78,7 +84,9 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
   ].sort((a, b) => b.at.localeCompare(a.at));
 
   const visible = entries.filter((e) =>
-    show === "all"
+    show === "planned"
+      ? false
+      : show === "all"
       ? true
       : show === "saved"
         ? e.kind === "saved"
@@ -88,6 +96,7 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
   );
   const counts: Record<Show, number> = {
     all: entries.length,
+    planned: openPlans.length,
     drafts: entries.filter((e) => e.kind !== "saved" && !e.published).length,
     published: entries.filter((e) => e.kind !== "saved" && e.published).length,
     saved: entries.filter((e) => e.kind === "saved").length,
@@ -122,7 +131,9 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
         <div className="s-gradient-rule" />
       </header>
 
-      {visible.length ? (
+      {show === "planned" ? (
+        <Planner initial={plans} />
+      ) : visible.length ? (
         <div className="l-grid">
           {visible.map((e) =>
             e.kind === "infographic" ? (
@@ -132,6 +143,11 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
                 </Link>
                 <div className="l-foot">
                   <span className={`s-tag ${e.published ? "published" : "draft"}`}>{e.published ? "Published" : "Draft"}</span>
+                  {planned.has(`infographic:${e.id}`) ? (
+                    <Link href="/library?show=planned" className="s-tag planned">
+                      <Icon name="clock" size={12} /> Planned
+                    </Link>
+                  ) : null}
                   <span className="s-mono">{when(e.at, now)}</span>
                   <form action={removeInfographic} className="l-delete">
                     <input type="hidden" name="infographicId" value={e.id} />
@@ -146,6 +162,11 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
               <article key={`p-${e.id}`} className="l-card l-post">
                 <div className="l-head">
                   <span className={`s-tag ${e.published ? "published" : "draft"}`}>{e.published ? "Published" : "Draft"}</span>
+                  {planned.has(`draft:${e.id}`) ? (
+                    <Link href="/library?show=planned" className="s-tag planned">
+                      <Icon name="clock" size={12} /> Planned
+                    </Link>
+                  ) : null}
                   <span className="s-mono">{when(e.at, now)}</span>
                 </div>
                 <h2>

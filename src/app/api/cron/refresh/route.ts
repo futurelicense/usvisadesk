@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { runDueSources } from "@/server/ingest/scheduler";
+import { runDueReminders } from "@/server/schedule";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -18,8 +19,11 @@ function authorized(request: Request): boolean {
  */
 async function handle(request: Request) {
   if (!authorized(request)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  // Reminders go first: they're quick, and a slow feed shouldn't delay them.
+  const reminders = await runDueReminders().catch(() => null);
   const results = await runDueSources("schedule");
   return NextResponse.json({
+    reminders,
     ran: results.filter((r) => r.status !== "skipped").length,
     failed: results.filter((r) => r.status === "failed").map((r) => ({ source: r.slug, error: r.error })),
     newItems: results.reduce((n, r) => n + r.newItems, 0),

@@ -19,14 +19,14 @@ const pickParam = (v: string | string[] | undefined) => (typeof v === "string" ?
 export default async function StudioPage({
   searchParams,
 }: {
-  searchParams: Promise<{ item?: string | string[]; update?: string | string[]; draft?: string | string[]; new?: string | string[]; lane?: string | string[] }>;
+  searchParams: Promise<{ item?: string | string[]; update?: string | string[]; draft?: string | string[]; new?: string | string[]; lane?: string | string[]; post?: string | string[] }>;
 }) {
   const params = await searchParams;
   // "item" is the link format the original immigration feed used; it still works.
   const updateId = pickParam(params.update) ?? pickParam(params.item);
   const draftParam = pickParam(params.draft);
   const query = new URLSearchParams(
-    Object.entries({ update: updateId, draft: draftParam, new: pickParam(params.new), lane: pickParam(params.lane) }).filter(([, v]) => v) as [string, string][],
+    Object.entries({ update: updateId, draft: draftParam, new: pickParam(params.new), lane: pickParam(params.lane), post: pickParam(params.post) }).filter(([, v]) => v) as [string, string][],
   ).toString();
   const ctx = await requireWorkspace(`/studio${query ? `?${query}` : ""}`);
 
@@ -71,6 +71,7 @@ export default async function StudioPage({
       voiceEnabled={isVoiceConfigured()}
       workspaceName={ctx.workspace.name}
       industry={lane.settings}
+      postPlan={draftParam ? (pickParam(params.post) ?? null) : null}
     />
   );
 }
