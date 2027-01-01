@@ -25,7 +25,12 @@ import {
   FORMATS,
   isDraggable,
   PALETTES,
+  referenceLine,
+  sourceLine,
 } from "@/lib/studio/draft";
+import { DEFAULT_MOTION, MOTION_STYLES, REEL_FPS, REEL_LENGTHS, type Motion } from "@/lib/studio/reel";
+import { ReelPlayer } from "./ReelPlayer";
+import { encodeReel, loadReelAssets, type ReelAssets } from "./reel-draw";
 import { templatesFor, type IndustrySettings } from "@/lib/industry";
 import type {
   AiDraft,
@@ -187,6 +192,8 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
   // The tools panel shows one group at a time, so editing never means scrolling far from the canvas.
   const [panelTab, setPanelTab] = useState<PanelTab>("write");
   const [queueOpen, setQueueOpen] = useState(false);
+  const [reelProgress, setReelProgress] = useState<number | null>(null);
+  const reelAssets = useRef<ReelAssets | null>(null);
   const viewportHeight = useSyncExternalStore(subscribeResize, () => window.innerHeight, () => 900);
   const narrow = useSyncExternalStore(subscribeResize, () => window.innerWidth < 760, () => false);
   const [prep, setPrep] = useState<{ source: PrepSource; purpose: "background" | "layer"; replace?: string } | null>(null);
@@ -261,7 +268,9 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
 
   const format = design ? FORMATS[design.format] : FORMATS.square;
   // Keep the whole post in view: on phones it shares the screen with the tools below it.
-  const maxHeight = narrow ? Math.max(220, viewportHeight * 0.4) : Math.max(320, viewportHeight - 230);
+  // Reels are tall, so on phones they get a little more of the screen.
+  const reelOn = Boolean(design?.motion?.enabled);
+  const maxHeight = narrow ? Math.max(220, viewportHeight * (reelOn ? 0.5 : 0.4)) : Math.max(320, viewportHeight - (reelOn ? 290 : 230));
   const viewWidth = Math.max(200, Math.min(stageWidth - (narrow ? 0 : 48), 720, (maxHeight * format.width) / format.height));
   const viewScale = viewWidth / format.width;
 
@@ -780,6 +789,54 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
     }
   }
 
+  const motion: Motion = design?.motion ?? DEFAULT_MOTION;
+  const reel = Boolean(design?.motion?.enabled);
+  const reelContent = useMemo(
+    () => (design ? { design, brand, motion, source: item ? sourceLine(item) : referenceLine(design) } : null),
+    [design, brand, motion, item],
+  );
+
+  function setMotion(patch: Partial<Motion>) {
+    update({ motion: { ...motion, ...patch } });
+  }
+
+  function setMode(next: "still" | "reel") {
+    if (next === "reel") update({ motion: { ...motion, enabled: true }, format: "story" });
+    else setMotion({ enabled: false });
+    setSelected(null);
+    setSelectedImage(null);
+  }
+
+  async function exportReel() {
+    if (!design || !canExport || !reelContent) return;
+    setNotice(null);
+    setReelProgress(0);
+    try {
+      const assets = reelAssets.current ?? (await loadReelAssets(design, brand));
+      const { blob, extension } = await encodeReel(reelContent, assets, REEL_FPS, setReelProgress);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.download = `reel-${design.template}-${draftIdRef.current?.slice(0, 8) ?? "draft"}.${extension}`;
+      link.href = url;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 30_000);
+      setNotice(
+        extension === "mp4"
+          ? "Reel downloaded as MP4. Post it to Reels, TikTok, Shorts or WhatsApp Status."
+          : "Reel downloaded as WebM. This browser can't make MP4; use Chrome, Edge or Safari for an MP4 most apps accept.",
+      );
+      if (draftIdRef.current) void fetch(`/api/drafts/${draftIdRef.current}/publish`, { method: "POST" }).catch(() => null).then(celebrateResponse);
+    } catch (e) {
+      setNotice(
+        e instanceof Error && e.message === "unsupported"
+          ? "This browser can't make videos. Try the latest Chrome, Edge or Safari."
+          : "The reel couldn't be made. Please try again.",
+      );
+    } finally {
+      setReelProgress(null);
+    }
+  }
+
   async function exportPng() {
     const node = stageRef.current;
     if (!node || !design || !canExport) return;
@@ -924,6 +981,18 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
           {design ? (
             <>
               <div className="stage-top">
+              <div className="stage-mode" role="radiogroup" aria-label="Make a">
+                <button type="button" role="radio" aria-checked={!reel} className={!reel ? "active" : undefined} onClick={() => setMode("still")}>
+                  <Icon name="image" size={15} /> Still
+                </button>
+                <button type="button" role="radio" aria-checked={reel} className={reel ? "active" : undefined} onClick={() => setMode("reel")}>
+                  <span className="reel-dot" aria-hidden /> Reel
+                </button>
+              </div>
+              {reel ? (
+                <span className="stage-zoom s-mono">9:16 · {motion.length}s</span>
+              ) : (
+              <>
               <div className="stage-tools" role="group" aria-label="Format">
                 {(Object.keys(FORMATS) as FormatId[]).map((f) => (
                   <button
@@ -941,8 +1010,13 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
               <span className="stage-zoom s-mono" title="Preview size">
                 {Math.round(viewScale * 100)}%
               </span>
+              </>
+              )}
               </div>
               <div ref={workspaceRef} className="stage-space">
+                {reel && reelContent ? (
+                  <ReelPlayer content={reelContent} width={viewWidth} onAssets={(a) => (reelAssets.current = a)} />
+                ) : (
                 <div
                   className="stage-pointer"
                   tabIndex={0}
@@ -958,8 +1032,9 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
                 >
                   <ScaledCanvas design={design} item={item} brand={brand} width={viewWidth} stageRef={stageRef} interaction={interaction} />
                 </div>
+                )}
               </div>
-              {selected && selected !== "source" ? (
+              {!reel && selected && selected !== "source" ? (
                 <div className="stage-context" role="toolbar" aria-label={`${ELEMENT_LABELS[selected]} tools`}>
                   <strong>{ELEMENT_LABELS[selected]}</strong>
                   <label>
@@ -993,7 +1068,7 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
               ) : null}
               {(() => {
                 const img = design.images.find((i) => i.id === selectedImage);
-                if (!img) return null;
+                if (!img || reel) return null;
                 return (
                   <div className="stage-context" role="toolbar" aria-label="Picture tools">
                     <strong>Picture</strong>
@@ -1030,7 +1105,11 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
                 );
               })()}
               <p className="stage-hint">
-                {narrow ? "Tap to select, drag to move, tap again to type." : "Click to select, drag to move, click again to type. Arrow keys nudge."}
+                {reel
+                  ? "Your words, colors and pictures become a short video. Pictures in front of the text sit below it in the reel. Edit in the tabs; the reel updates as you type."
+                  : narrow
+                    ? "Tap to select, drag to move, tap again to type."
+                    : "Click to select, drag to move, click again to type. Arrow keys nudge."}
                 {selectedImage ? " Drag the round handle to resize; Delete removes the picture." : ""}
               </p>
               {contrastRatio(design.palette.background, design.palette.ink) < 4.5 ? (
@@ -1457,6 +1536,43 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
               ) : null}
               {panelTab === "design" ? (
                 <>
+                  {reel ? (
+                    <section>
+                      <h2>Motion</h2>
+                      <div className="motion-styles" role="radiogroup" aria-label="Motion style">
+                        {MOTION_STYLES.map((m) => (
+                          <button
+                            key={m.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={motion.style === m.id}
+                            className={motion.style === m.id ? "active" : undefined}
+                            onClick={() => setMotion({ style: m.id })}
+                          >
+                            <strong>{m.label}</strong>
+                            <small>{m.hint}</small>
+                          </button>
+                        ))}
+                      </div>
+                      <div className="field">
+                        <span>Length</span>
+                        <div className="chip-row" role="radiogroup" aria-label="Reel length">
+                          {REEL_LENGTHS.map((l) => (
+                            <button
+                              key={l}
+                              type="button"
+                              role="radio"
+                              aria-checked={motion.length === l}
+                              className={motion.length === l ? "active" : undefined}
+                              onClick={() => setMotion({ length: l })}
+                            >
+                              {l} seconds
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </section>
+                  ) : null}
                   <section>
                     <h2>Template</h2>
                     <div className="chip-row">
@@ -1692,9 +1808,23 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
                     {!verified && verifiedHash ? (
                       <p className="panel-note">The content or source changed since it was checked. Check it again to unlock.</p>
                     ) : null}
-                    <button type="button" className="primary" disabled={!canExport || exporting || overflowing} onClick={() => void exportPng()}>
-                      {exporting ? "Preparing…" : `Download ${format.width}×${format.height} PNG`}
-                    </button>
+                    {reel ? (
+                      <>
+                        <button type="button" className="primary" disabled={!canExport || reelProgress !== null} onClick={() => void exportReel()}>
+                          {reelProgress !== null ? `Making your reel… ${Math.round(reelProgress * 100)}%` : `Download reel · MP4 · ${motion.length}s`}
+                        </button>
+                        {reelProgress !== null ? (
+                          <div className="reel-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(reelProgress * 100)}>
+                            <span style={{ width: `${reelProgress * 100}%` }} />
+                          </div>
+                        ) : null}
+                        <p className="panel-note">1080×1920, made on your device. No sound, so add music in the app you post to.</p>
+                      </>
+                    ) : (
+                      <button type="button" className="primary" disabled={!canExport || exporting || overflowing} onClick={() => void exportPng()}>
+                        {exporting ? "Preparing…" : `Download ${format.width}×${format.height} PNG`}
+                      </button>
+                    )}
                     <div className="button-row">
                       <button type="button" className="ghost" disabled={!canExport} onClick={() => void copyCaption()}>
                         Copy caption

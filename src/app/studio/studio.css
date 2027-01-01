@@ -1587,3 +1587,233 @@
     padding: 0 0.7rem;
   }
 }
+
+/* Reels ----------------------------------------------------------------------- */
+
+.stage-mode {
+  display: inline-flex;
+  padding: 0.25rem;
+  border-radius: 999px;
+  background: var(--navy);
+  box-shadow: var(--shadow-sm);
+}
+
+.stage-mode button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 34px;
+  padding: 0 0.9rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.stage-mode button.active {
+  background: var(--white);
+  color: var(--navy);
+}
+
+.reel-dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: #f43f5e;
+  box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.25);
+}
+
+.stage-mode button.active .reel-dot {
+  animation: reel-rec 1.4s ease-in-out infinite;
+}
+
+@keyframes reel-rec {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.reel-player {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.reel-screen {
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+  background: #0b1220;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08), 0 30px 60px -24px rgba(15, 23, 42, 0.5);
+}
+
+.reel-screen canvas {
+  display: block;
+}
+
+.reel-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 0.8rem;
+}
+
+.reel-big-play {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.reel-big-play span {
+  display: grid;
+  place-items: center;
+  width: 4.5rem;
+  height: 4.5rem;
+  padding-left: 0.3rem;
+  border-radius: 50%;
+  background: rgba(11, 18, 32, 0.6);
+  color: var(--white);
+  font-size: 1.6rem;
+  backdrop-filter: blur(6px);
+}
+
+.reel-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--white);
+}
+
+.reel-play {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  border: 0;
+  border-radius: 50%;
+  background: var(--navy);
+  color: var(--white);
+  font-size: 0.8rem;
+}
+
+.reel-track {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.reel-track input[type="range"] {
+  width: 100%;
+  accent-color: var(--royal);
+}
+
+.reel-scenes {
+  position: relative;
+  height: 1.1rem;
+}
+
+.reel-scenes button {
+  position: absolute;
+  top: 0;
+  overflow: hidden;
+  padding: 0 0.2rem;
+  border: 0;
+  border-left: 1px solid var(--line);
+  background: transparent;
+  color: var(--slate);
+  font-size: 0.66rem;
+  text-align: left;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.reel-time {
+  flex: none;
+  color: var(--slate);
+  font-size: 0.72rem;
+}
+
+.motion-styles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.4rem;
+}
+
+.motion-styles button {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.6rem 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--white);
+  color: var(--navy);
+  text-align: left;
+}
+
+.motion-styles button.active {
+  border-color: var(--royal);
+  box-shadow: 0 0 0 3px var(--royal-tint);
+}
+
+.motion-styles strong {
+  font-size: 0.86rem;
+}
+
+.motion-styles small {
+  color: var(--slate);
+  font-size: 0.72rem;
+  line-height: 1.3;
+}
+
+.reel-progress {
+  height: 8px;
+  margin-top: 0.5rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--line);
+}
+
+.reel-progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--gradient);
+  transition: width 200ms linear;
+}
+
+@media (max-width: 760px) {
+  .stage-mode button {
+    padding: 0 0.7rem;
+  }
+
+  .reel-controls {
+    padding: 0.3rem 0.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-mode button.active .reel-dot {
+    animation: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .reel-scenes {
+    display: none;
+  }
+
+  .reel-time {
+    font-size: 0.66rem;
+  }
+}

@@ -1,3 +1,5 @@
+import type { Motion } from "./reel";
+
 export type TemplateId = "alert" | "fee" | "deadline" | "bulletin" | "news";
 export type FormatId = "square" | "portrait" | "story";
 export type FontId = "editorial" | "modern" | "classic";
@@ -118,6 +120,8 @@ export interface Design {
   ai?: AiDraft;
   background?: DesignBackground;
   images: DesignImage[];
+  /** Set when the post is also made as a reel (a short vertical video). */
+  motion?: Motion;
   /** Size multiplier and drag offset per element, in canvas pixels. */
   scale: Partial<Record<ElementId, number>>;
   offsets: Partial<Record<ElementId, Offset>>;

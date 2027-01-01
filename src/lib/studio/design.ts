@@ -1,5 +1,6 @@
 import { DEFAULT_BRAND, DISCLAIMER, PALETTES } from "./draft";
 import type { AiDraft, Brand, Design, DesignBackground, DesignImage, FontId, FormatId, Palette, Reference, TemplateId } from "./types";
+import { normalizeMotion } from "./reel";
 
 /**
  * Shared by browser and server. The server never stores a design as sent: it rebuilds it
@@ -139,6 +140,7 @@ export function normalizeDesign(v: unknown): Design {
     ai: aiDraft(d.ai),
     background: background(d.background),
     images: images(d.images),
+    motion: normalizeMotion(d.motion),
     scale: numberMap(d.scale, 0.4, 2),
     offsets: offsets(d.offsets),
   };
