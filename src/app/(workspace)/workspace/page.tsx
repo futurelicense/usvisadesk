@@ -9,9 +9,10 @@ import { PLAN_LABEL } from "@/lib/billing";
 import { getBilling } from "@/server/billing";
 import { listNiches, nicheSources } from "@/server/feed";
 import { listPasskeys } from "@/server/passkeys";
-import { isPlatform, PLATFORM_SHORT, PLATFORMS } from "@/lib/social";
-import { hasSecretKey } from "@/server/secret-box";
-import { PROVIDERS } from "@/server/social";
+import { headers } from "next/headers";
+import { isPlatform, PLATFORM_SHORT } from "@/lib/social";
+import { appOrigin } from "@/server/origin";
+import { platformStatus } from "@/server/social/apps";
 import { listAccounts } from "@/server/social/store";
 import { followedSourceIds, MAX_LANES, requireWorkspace } from "@/server/workspace";
 import "./settings.css";
@@ -25,17 +26,17 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const q = await searchParams;
   const ctx = await requireWorkspace("/workspace");
   const { workspace, niches, user } = ctx;
-  const [followedIds, allNiches, passkeys, billing, socialAccounts] = await Promise.all([
+  const [followedIds, allNiches, passkeys, billing, socialAccounts, socialPlatforms] = await Promise.all([
     followedSourceIds(workspace.id),
     listNiches(),
     listPasskeys(user.id),
     getBilling(workspace.id),
     listAccounts(workspace.id),
+    platformStatus(workspace.id),
   ]);
-  const keyReady = hasSecretKey();
-  const socialPlatforms = Object.fromEntries(
-    PLATFORMS.map((p) => [p, { ready: keyReady && PROVIDERS[p].configured(), missing: keyReady ? PROVIDERS[p].missing() : "Set SOCIAL_TOKEN_KEY first." }]),
-  ) as Record<(typeof PLATFORMS)[number], { ready: boolean; missing: string }>;
+  // The address each platform sends people back to, for the owner's own app settings.
+  const h = await headers();
+  const origin = appOrigin(new Request(`${h.get("x-forwarded-proto") ?? "http"}://${h.get("x-forwarded-host") ?? h.get("host") ?? "localhost"}/`, { headers: h }));
   const socialNotice =
     typeof q.social_error === "string"
       ? { tone: "warn" as const, text: q.social_error.slice(0, 300) }
@@ -107,7 +108,13 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
 
       <WorkspaceForm key={lanes.map((l) => l.id).join()} name={workspace.name} brand={workspace.brand} lanes={lanes} />
 
-      <ConnectedAccounts initial={socialAccounts} platforms={socialPlatforms} notice={socialNotice} />
+      <ConnectedAccounts
+        initial={socialAccounts}
+        platforms={socialPlatforms}
+        notice={socialNotice}
+        origin={origin}
+        canManageApps={workspace.role === "owner"}
+      />
 
       <PasskeyManager initial={passkeys} />
     </div>

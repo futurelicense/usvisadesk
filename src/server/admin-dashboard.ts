@@ -289,7 +289,7 @@ async function listWorkspacesFiltered(where: ReturnType<typeof sql>) {
 // Posting health ---------------------------------------------------------------------
 
 export async function postingHealth() {
-  const [byPlatform, failures, expired] = await Promise.all([
+  const [byPlatform, failures, expired, ownApps] = await Promise.all([
     sql<{ platform: Platform; published: number; failed: number; waiting: number }[]>`
       select platform,
              count(*) filter (where status = 'published')::int as published,
@@ -303,9 +303,11 @@ export async function postingHealth() {
     sql<{ id: string; platform: Platform; name: string; last_error: string | null; workspace_id: string; workspace_name: string }[]>`
       select a.id, a.platform, a.name, a.last_error, w.id as workspace_id, w.name as workspace_name
         from social_accounts a join workspaces w on w.id = a.workspace_id where a.status = 'expired' order by a.updated_at desc limit 30`,
+    sql<{ platform: Platform; n: number }[]>`select platform, count(*)::int as n from social_apps group by platform`,
   ]);
   return {
     byPlatform,
+    ownApps,
     failures: failures.map((f) => ({ ...f, createdAt: f.created_at.toISOString() })),
     expired,
   };

@@ -1,11 +1,9 @@
 import type { TikTokCreatorInfo, TikTokPrivacy } from "@/lib/social";
 import { TIMEOUT, assertHost, fail, readJson, SocialApiError } from "./http";
-import { redirectUri, type Provider } from "./types";
+import { redirectUri, type AppCreds, type Provider } from "./types";
 
 /** TikTok through the Content Posting API (Direct Post, file upload in chunks). */
 
-const key = () => process.env.TIKTOK_CLIENT_KEY || "";
-const secret = () => process.env.TIKTOK_CLIENT_SECRET || "";
 const API = "https://open.tiktokapis.com";
 const MB = 1024 * 1024;
 
@@ -33,11 +31,11 @@ async function call<T>(path: string, token: string, body: unknown): Promise<T> {
   return data.data as T;
 }
 
-async function token(body: Record<string, string>) {
+async function token(creds: AppCreds, body: Record<string, string>) {
   const res = await fetch(`${API}/v2/oauth/token/`, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ client_key: key(), client_secret: secret(), ...body }),
+    body: new URLSearchParams({ client_key: creds.id, client_secret: creds.secret, ...body }),
     signal: TIMEOUT(),
   });
   const t = await readJson<{
@@ -67,12 +65,16 @@ export function chunkPlan(size: number): { chunkSize: number; count: number } {
 export const tiktok: Provider = {
   platform: "tiktok",
   refreshAheadSec: 600,
-  configured: () => Boolean(key() && secret()),
+  envCreds() {
+    const id = process.env.TIKTOK_CLIENT_KEY || "";
+    const secret = process.env.TIKTOK_CLIENT_SECRET || "";
+    return id && secret ? { id, secret } : null;
+  },
   missing: () => "Set TIKTOK_CLIENT_KEY and TIKTOK_CLIENT_SECRET from a TikTok app with the Content Posting API (Direct Post) added.",
 
-  authorizeUrl(origin, state) {
+  authorizeUrl(creds, origin, state) {
     const params = new URLSearchParams({
-      client_key: key(),
+      client_key: creds.id,
       scope: "user.info.basic,video.publish",
       response_type: "code",
       redirect_uri: redirectUri(origin, "tiktok"),
@@ -81,8 +83,8 @@ export const tiktok: Provider = {
     return `https://www.tiktok.com/v2/auth/authorize/?${params}`;
   },
 
-  async exchange(origin, code) {
-    const t = await token({ code, grant_type: "authorization_code", redirect_uri: redirectUri(origin, "tiktok") });
+  async exchange(creds, origin, code) {
+    const t = await token(creds, { code, grant_type: "authorization_code", redirect_uri: redirectUri(origin, "tiktok") });
     if (!t.scope?.split(",").includes("video.publish")) throw new SocialApiError("Allow Syntra to post videos to TikTok, then try again.");
     const res = await fetch(`${API}/v2/user/info/?fields=open_id,avatar_url,display_name`, {
       headers: { Authorization: `Bearer ${t.access_token}` },
@@ -103,9 +105,9 @@ export const tiktok: Provider = {
     };
   },
 
-  async refresh(refreshToken) {
+  async refresh(creds, refreshToken) {
     if (!refreshToken) throw new SocialApiError("Connect the TikTok account again.", false, true);
-    const t = await token({ refresh_token: refreshToken, grant_type: "refresh_token" });
+    const t = await token(creds, { refresh_token: refreshToken, grant_type: "refresh_token" });
     return { accessToken: t.access_token!, refreshToken: t.refresh_token ?? refreshToken, expiresIn: t.expires_in ?? 86400, refreshExpiresIn: t.refresh_expires_in ?? null };
   },
 

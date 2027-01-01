@@ -1,10 +1,8 @@
 import { TIMEOUT, assertHost, fail, readJson, SocialApiError } from "./http";
-import { redirectUri, type Provider } from "./types";
+import { redirectUri, type AppCreds, type Provider } from "./types";
 
 /** YouTube Shorts through the YouTube Data API (videos.insert, resumable upload). */
 
-const clientId = () => process.env.YOUTUBE_CLIENT_ID || process.env.GOOGLE_CLIENT_ID || "";
-const clientSecret = () => process.env.YOUTUBE_CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET || "";
 const SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly"];
 
 interface GoogleError {
@@ -15,11 +13,11 @@ interface GoogleError {
 const googleMessage = (e: GoogleError) =>
   typeof e.error === "string" ? `${e.error}${e.error_description ? `: ${e.error_description}` : ""}` : (e.error?.errors?.[0]?.reason ?? e.error?.message ?? "");
 
-async function token(body: Record<string, string>) {
+async function token(creds: AppCreds, body: Record<string, string>) {
   const res = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ client_id: clientId(), client_secret: clientSecret(), ...body }),
+    body: new URLSearchParams({ client_id: creds.id, client_secret: creds.secret, ...body }),
     signal: TIMEOUT(),
   });
   const data = await readJson<GoogleError & { access_token?: string; refresh_token?: string; expires_in?: number; scope?: string }>(res);
@@ -33,12 +31,16 @@ async function token(body: Record<string, string>) {
 export const youtube: Provider = {
   platform: "youtube",
   refreshAheadSec: 300,
-  configured: () => Boolean(clientId() && clientSecret()),
+  envCreds() {
+    const id = process.env.YOUTUBE_CLIENT_ID || process.env.GOOGLE_CLIENT_ID || "";
+    const secret = process.env.YOUTUBE_CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET || "";
+    return id && secret ? { id, secret } : null;
+  },
   missing: () => "Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET (or YOUTUBE_CLIENT_ID and YOUTUBE_CLIENT_SECRET), with the YouTube Data API turned on.",
 
-  authorizeUrl(origin, state, challenge) {
+  authorizeUrl(creds, origin, state, challenge) {
     const params = new URLSearchParams({
-      client_id: clientId(),
+      client_id: creds.id,
       redirect_uri: redirectUri(origin, "youtube"),
       response_type: "code",
       scope: SCOPES.join(" "),
@@ -52,8 +54,8 @@ export const youtube: Provider = {
     return `https://accounts.google.com/o/oauth2/v2/auth?${params}`;
   },
 
-  async exchange(origin, code, verifier) {
-    const t = await token({ code, code_verifier: verifier, grant_type: "authorization_code", redirect_uri: redirectUri(origin, "youtube") });
+  async exchange(creds, origin, code, verifier) {
+    const t = await token(creds, { code, code_verifier: verifier, grant_type: "authorization_code", redirect_uri: redirectUri(origin, "youtube") });
     if (!SCOPES.every((s) => t.scope?.split(" ").includes(s))) throw new SocialApiError("Allow Syntra to upload videos to YouTube, then try again.");
     const res = await fetch("https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true", {
       headers: { Authorization: `Bearer ${t.access_token}` },
@@ -74,9 +76,9 @@ export const youtube: Provider = {
     };
   },
 
-  async refresh(refreshToken) {
+  async refresh(creds, refreshToken) {
     if (!refreshToken) throw new SocialApiError("Connect the YouTube channel again.", false, true);
-    const t = await token({ refresh_token: refreshToken, grant_type: "refresh_token" });
+    const t = await token(creds, { refresh_token: refreshToken, grant_type: "refresh_token" });
     return { accessToken: t.access_token!, refreshToken, expiresIn: t.expires_in ?? 3600 };
   },
 

@@ -5,6 +5,7 @@ import { PLATFORM_LABEL, PLATFORMS, PLATFORM_SHORT } from "@/lib/social";
 import { postingHealth } from "@/server/admin-dashboard";
 import { hasSecretKey } from "@/server/secret-box";
 import { PROVIDERS } from "@/server/social";
+import { publicOrigin } from "@/server/social/instagram";
 
 export const metadata: Metadata = { title: "Direct posting — Admin" };
 export const dynamic = "force-dynamic";
@@ -22,13 +23,21 @@ export default async function AdminPostingPage() {
       <div className="adm-stats">
         {PLATFORMS.map((p) => {
           const row = h.byPlatform.find((r) => r.platform === p);
-          const ready = keyReady && PROVIDERS[p].configured();
+          const envReady = PROVIDERS[p].envCreds() !== null;
+          const ready = keyReady && (p !== "instagram" || publicOrigin() !== null);
+          const own = h.ownApps.find((r) => r.platform === p)?.n ?? 0;
+          const apps = `${envReady ? "Syntra's app" : "No Syntra app"}${own ? ` · ${own} own app${own === 1 ? "" : "s"}` : ""}`;
           return (
             <div key={p} className={`adm-stat${!ready ? "" : row?.failed ? " warn" : " ok"}`}>
               <span className="adm-stat-label">{PLATFORM_LABEL[p]}</span>
               <strong className="adm-stat-value">{row?.published ?? 0}</strong>
               <span className="adm-stat-note">
-                {ready ? `posted · ${row?.failed ?? 0} failed · ${row?.waiting ?? 0} in progress` : keyReady ? PROVIDERS[p].missing() : "Set SOCIAL_TOKEN_KEY first."}
+                {!keyReady
+                  ? "Set SOCIAL_TOKEN_KEY first."
+                  : !ready
+                    ? "Set APP_URL to the public https address."
+                    : `posted · ${row?.failed ?? 0} failed · ${row?.waiting ?? 0} in progress · ${apps}`}
+                {keyReady && !envReady ? <small className="muted"> {PROVIDERS[p].missing()}</small> : null}
               </span>
             </div>
           );

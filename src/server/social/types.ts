@@ -35,14 +35,21 @@ export interface StepResult {
   remoteUrl?: string | null;
 }
 
+/** An app's keys: Syntra's from the environment, or a workspace's own. */
+export interface AppCreds {
+  id: string;
+  secret: string;
+}
+
 export interface Provider {
   platform: Platform;
-  configured(): boolean;
-  /** Why it's off, for the settings page, when configured() is false. */
+  /** Syntra's own keys, from the environment, or null when they aren't set. */
+  envCreds(): AppCreds | null;
+  /** Why Syntra's keys are off, for the settings page. */
   missing(): string;
-  authorizeUrl(origin: string, state: string, challenge: string): string;
-  exchange(origin: string, code: string, verifier: string): Promise<{ tokens: Tokens; profile: Profile }>;
-  refresh(refreshToken: string | null, accessToken: string): Promise<Tokens>;
+  authorizeUrl(creds: AppCreds, origin: string, state: string, challenge: string): string;
+  exchange(creds: AppCreds, origin: string, code: string, verifier: string): Promise<{ tokens: Tokens; profile: Profile }>;
+  refresh(creds: AppCreds, refreshToken: string | null, accessToken: string): Promise<Tokens>;
   /** How long before expiry to refresh, in seconds. */
   refreshAheadSec: number;
   step(job: Job): Promise<StepResult>;

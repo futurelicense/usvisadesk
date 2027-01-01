@@ -1872,6 +1872,120 @@ a.planner-title:hover {
   color: #9a3412;
 }
 
+.connect-chip {
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: var(--mint-tint);
+  color: #046c56;
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.connect-app {
+  margin-top: 0.75rem;
+  border-top: 1px dashed var(--line);
+  padding-top: 0.6rem;
+}
+
+.connect-app summary {
+  cursor: pointer;
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.connect-app summary small {
+  font-weight: 400;
+}
+
+.connect-app-body {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 0.6rem;
+}
+
+.connect-app-body p {
+  margin: 0;
+}
+
+.connect-steps {
+  margin: 0;
+  padding-left: 1.4rem;
+  list-style: decimal;
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+
+.connect-steps li {
+  display: list-item;
+}
+
+.connect-steps a {
+  color: var(--royal);
+  text-decoration: underline;
+}
+
+.connect-redirect {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.connect-redirect code {
+  flex: 1;
+  min-width: 0;
+  padding: 0.35rem 0.55rem;
+  border-radius: var(--radius);
+  background: var(--mist);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.connect-app-note {
+  padding: 0.5rem 0.7rem;
+  border-radius: var(--radius);
+  background: var(--coral-tint);
+  color: #9a3412;
+}
+
+.connect-app-form {
+  display: grid;
+  gap: 0.6rem;
+  max-width: 34rem;
+}
+
+.connect-app-form label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.connect-app-form input {
+  width: 100%;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font: inherit;
+  font-weight: 400;
+}
+
+.connect-app-form input:focus-visible {
+  outline: 2px solid var(--royal);
+  outline-offset: 1px;
+}
+
+.connect-app-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.connect-app-error {
+  color: #9a3412;
+  font-size: 0.84rem;
+}
+
 .connect-notice {
   margin: 0.75rem 0 0;
   padding: 0.6rem 0.8rem;

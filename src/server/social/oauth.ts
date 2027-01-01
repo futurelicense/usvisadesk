@@ -9,10 +9,12 @@ export interface SocialOAuthState {
   verifier: string;
   next: string;
   workspaceId: string;
+  /** The app the sign-in started with, so the callback finishes with the same keys. */
+  clientId: string;
 }
 
-export function newSocialState(platform: Platform, next: string, workspaceId: string): SocialOAuthState {
-  return { platform, state: randomBytes(24).toString("base64url"), verifier: randomBytes(48).toString("base64url"), next, workspaceId };
+export function newSocialState(platform: Platform, next: string, workspaceId: string, clientId: string): SocialOAuthState {
+  return { platform, state: randomBytes(24).toString("base64url"), verifier: randomBytes(48).toString("base64url"), next, workspaceId, clientId };
 }
 
 export const challengeFor = (verifier: string) => createHash("sha256").update(verifier).digest("base64url");

@@ -15,6 +15,7 @@ import { completePlanOnShare } from "../schedule";
 import { open, seal } from "../secret-box";
 import { getDraft, type WorkspaceContext } from "../workspace";
 import { SocialApiError } from "./http";
+import { credsForAccount } from "./apps";
 import { PROVIDERS } from "./index";
 import { publicOrigin } from "./instagram";
 import type { Profile, Tokens } from "./types";
@@ -39,6 +40,7 @@ interface AccountRow {
   expires_at: Date | null;
   status: "active" | "expired";
   last_error: string | null;
+  own_app: boolean;
 }
 
 const view = (r: AccountRow): SocialAccountView => ({
@@ -49,6 +51,7 @@ const view = (r: AccountRow): SocialAccountView => ({
   avatarUrl: r.avatar_url,
   status: r.status,
   lastError: r.last_error,
+  ownApp: r.own_app,
 });
 
 export async function listAccounts(workspaceId: string): Promise<SocialAccountView[]> {
@@ -56,20 +59,20 @@ export async function listAccounts(workspaceId: string): Promise<SocialAccountVi
   return rows.map(view);
 }
 
-export async function saveAccount(ctx: WorkspaceContext, platform: Platform, tokens: Tokens, profile: Profile): Promise<void> {
+export async function saveAccount(ctx: WorkspaceContext, platform: Platform, tokens: Tokens, profile: Profile, ownApp = false): Promise<void> {
   if (!profile.externalId) throw new SocialError("The platform didn't say which account this is.");
   await sql`
     insert into social_accounts (workspace_id, platform, external_id, name, handle, avatar_url, access_token, refresh_token,
-                                 expires_at, refresh_expires_at, scopes, connected_by)
+                                 expires_at, refresh_expires_at, scopes, connected_by, own_app)
     values (${ctx.workspace.id}, ${platform}, ${profile.externalId}, ${profile.name.slice(0, 120)}, ${profile.handle.slice(0, 120)},
             ${profile.avatarUrl.slice(0, 1000)}, ${seal(tokens.accessToken)}, ${tokens.refreshToken ? seal(tokens.refreshToken) : null},
-            ${expiry(tokens.expiresIn)}, ${expiry(tokens.refreshExpiresIn)}, ${tokens.scopes ?? ""}, ${ctx.user.id})
+            ${expiry(tokens.expiresIn)}, ${expiry(tokens.refreshExpiresIn)}, ${tokens.scopes ?? ""}, ${ctx.user.id}, ${ownApp})
     on conflict (workspace_id, platform, external_id) do update set
       name = excluded.name, handle = excluded.handle, avatar_url = excluded.avatar_url,
       access_token = excluded.access_token,
       refresh_token = coalesce(excluded.refresh_token, social_accounts.refresh_token),
       expires_at = excluded.expires_at, refresh_expires_at = excluded.refresh_expires_at, scopes = excluded.scopes,
-      status = 'active', last_error = null, connected_by = excluded.connected_by, updated_at = now()`;
+      status = 'active', last_error = null, connected_by = excluded.connected_by, own_app = excluded.own_app, updated_at = now()`;
 }
 
 export async function removeAccount(ctx: WorkspaceContext, id: string): Promise<boolean> {
@@ -84,8 +87,17 @@ async function accessToken(row: AccountRow): Promise<string> {
   const current = open(row.access_token);
   if (row.expires_at && row.expires_at.getTime() - Date.now() > provider.refreshAheadSec * 1000) return current;
   if (!row.expires_at) return current;
+  const creds = await credsForAccount(row);
+  if (!creds) {
+    if (row.expires_at.getTime() > Date.now() + 60_000) return current;
+    throw new SocialApiError(
+      row.own_app ? "Your own app's keys are gone. Add them in Settings, then connect again." : `Posting to ${row.platform} isn't set up on this server.`,
+      false,
+      row.own_app,
+    );
+  }
   try {
-    const t = await provider.refresh(row.refresh_token ? open(row.refresh_token) : null, current);
+    const t = await provider.refresh(creds, row.refresh_token ? open(row.refresh_token) : null, current);
     await sql`
       update social_accounts set access_token = ${seal(t.accessToken)},
              refresh_token = ${t.refreshToken ? seal(t.refreshToken) : row.refresh_token},
@@ -236,7 +248,8 @@ export async function createPosts(
     const account = accounts.find((a) => a.id === t.accountId);
     if (!account) throw new SocialError("One of those accounts isn't connected.");
     if (account.status !== "active") throw new SocialError(`Connect ${account.name} again in Settings first.`);
-    if (!PROVIDERS[account.platform].configured()) throw new SocialError(`Posting to ${account.platform} isn't set up on this server.`);
+    if (!(await credsForAccount(account)))
+      throw new SocialError(account.own_app ? `Add your ${account.platform} app's keys in Settings again first.` : `Posting to ${account.platform} isn't set up on this server.`);
     const options = readOptions(t.options);
     const problem = checkOptions(account.platform, media.kind, options);
     if (problem) throw new SocialError(problem);
@@ -248,11 +261,14 @@ export async function createPosts(
     const [{ n }] = await tx<{ n: number }[]>`
       select count(*)::int as n from social_posts where workspace_id = ${ctx.workspace.id} and created_at > now() - interval '1 day'`;
     if (n + rows.length > DAILY_WORKSPACE()) throw new SocialError(`That's over today's limit of ${DAILY_WORKSPACE()} direct posts. Download and post from the app instead.`);
-    if (rows.some((r) => r.account.platform === "youtube")) {
+    // Only uploads through Syntra's own Google project share its quota.
+    const sharedYoutube = rows.filter((r) => r.account.platform === "youtube" && !r.account.own_app).length;
+    if (sharedYoutube) {
       await tx`select pg_advisory_xact_lock(782619305)`;
       const [{ y }] = await tx<{ y: number }[]>`
-        select count(*)::int as y from social_posts where platform = 'youtube' and status <> 'failed' and created_at > now() - interval '1 day'`;
-      if (y + rows.filter((r) => r.account.platform === "youtube").length > DAILY_YOUTUBE())
+        select count(*)::int as y from social_posts
+         where platform = 'youtube' and not own_app and status <> 'failed' and created_at > now() - interval '1 day'`;
+      if (y + sharedYoutube > DAILY_YOUTUBE())
         throw new SocialError("Syntra has reached YouTube's upload limit for today. Try again tomorrow, or upload the downloaded reel yourself.");
     }
     let sealedToken: string | null = null;
@@ -265,10 +281,10 @@ export async function createPosts(
     const ids: string[] = [];
     for (const r of rows) {
       const [row] = await tx<{ id: string }[]>`
-        insert into social_posts (workspace_id, created_by, account_id, platform, draft_id, infographic_id, plan_id, media_id, options, state)
+        insert into social_posts (workspace_id, created_by, account_id, platform, draft_id, infographic_id, plan_id, media_id, options, state, own_app)
         values (${ctx.workspace.id}, ${ctx.user.id}, ${r.account.id}, ${r.account.platform}, ${draftId}, ${infographicId},
                 ${isId(input.planId) ? input.planId : null}, ${input.mediaId as string}, ${jsonb(r.options)},
-                ${jsonb(r.account.platform === "instagram" && sealedToken ? { mediaToken: sealedToken } : {})})
+                ${jsonb(r.account.platform === "instagram" && sealedToken ? { mediaToken: sealedToken } : {})}, ${r.account.own_app})
         returning id`;
       ids.push(row.id);
     }

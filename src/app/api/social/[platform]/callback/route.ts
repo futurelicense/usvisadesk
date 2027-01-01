@@ -3,6 +3,7 @@ import { isPlatform, PLATFORM_SHORT } from "@/lib/social";
 import { appOrigin } from "@/server/origin";
 import { PROVIDERS } from "@/server/social";
 import { SOCIAL_COOKIE, type SocialOAuthState } from "@/server/social/oauth";
+import { appFor } from "@/server/social/apps";
 import { saveAccount } from "@/server/social/store";
 import { apiWorkspace } from "@/server/workspace";
 
@@ -34,9 +35,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ plat
   if (!saved || !isPlatform(platform) || saved.platform !== platform || !code || q.get("state") !== saved.state || saved.workspaceId !== ctx.workspace.id)
     return to("social_error", "That link expired. Try connecting again.");
 
+  // The keys may have changed while the person was away signing in.
+  const app = await appFor(ctx.workspace.id, platform);
+  if (!app || app.creds.id !== saved.clientId) return to("social_error", "The app's keys changed while you were signing in. Try connecting again.");
+
   try {
-    const { tokens, profile } = await PROVIDERS[platform].exchange(origin, code, saved.verifier);
-    await saveAccount(ctx, platform, tokens, profile);
+    const { tokens, profile } = await PROVIDERS[platform].exchange(app.creds, origin, code, saved.verifier);
+    await saveAccount(ctx, platform, tokens, profile, app.own);
   } catch (err) {
     return to("social_error", err instanceof Error ? err.message : `Couldn't connect ${PLATFORM_SHORT[platform]}.`);
   }

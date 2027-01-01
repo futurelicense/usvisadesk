@@ -3,8 +3,6 @@ import { redirectUri, type Provider } from "./types";
 
 /** Instagram Reels and photos through the Instagram API with Instagram Login. */
 
-const appId = () => process.env.INSTAGRAM_APP_ID || "";
-const appSecret = () => process.env.INSTAGRAM_APP_SECRET || "";
 const version = () => (process.env.INSTAGRAM_GRAPH_VERSION ? `/${process.env.INSTAGRAM_GRAPH_VERSION.replace(/[^v0-9.]/g, "")}` : "");
 const GRAPH = () => `https://graph.instagram.com${version()}`;
 
@@ -54,17 +52,18 @@ export const instagram: Provider = {
   platform: "instagram",
   // Long-lived tokens last 60 days; refresh a week ahead.
   refreshAheadSec: 7 * 86400,
-  configured: () => Boolean(appId() && appSecret() && publicOrigin()),
-  missing: () =>
-    !appId() || !appSecret()
-      ? "Set INSTAGRAM_APP_ID and INSTAGRAM_APP_SECRET from a Meta app with Instagram API with Instagram Login."
-      : "Set APP_URL to the site's public https address: Instagram fetches the video from it.",
+  envCreds() {
+    const id = process.env.INSTAGRAM_APP_ID || "";
+    const secret = process.env.INSTAGRAM_APP_SECRET || "";
+    return id && secret ? { id, secret } : null;
+  },
+  missing: () => "Set INSTAGRAM_APP_ID and INSTAGRAM_APP_SECRET from a Meta app with Instagram API with Instagram Login.",
 
-  authorizeUrl(origin, state) {
+  authorizeUrl(creds, origin, state) {
     const params = new URLSearchParams({
       enable_fb_login: "0",
       force_authentication: "1",
-      client_id: appId(),
+      client_id: creds.id,
       redirect_uri: redirectUri(origin, "instagram"),
       response_type: "code",
       scope: "instagram_business_basic,instagram_business_content_publish",
@@ -73,13 +72,13 @@ export const instagram: Provider = {
     return `https://www.instagram.com/oauth/authorize?${params}`;
   },
 
-  async exchange(origin, code) {
+  async exchange(creds, origin, code) {
     const res = await fetch("https://api.instagram.com/oauth/access_token", {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
-        client_id: appId(),
-        client_secret: appSecret(),
+        client_id: creds.id,
+        client_secret: creds.secret,
         grant_type: "authorization_code",
         redirect_uri: redirectUri(origin, "instagram"),
         code: code.replace(/#_$/, ""),
@@ -93,7 +92,7 @@ export const instagram: Provider = {
     const perms = Array.isArray(short.permissions) ? short.permissions.join(",") : (short.permissions ?? "");
     if (perms && !perms.includes("instagram_business_content_publish")) throw new SocialApiError("Allow Syntra to publish to Instagram, then try again.");
     const longLived = await graph<{ access_token: string; expires_in: number }>(
-      `/access_token?grant_type=ig_exchange_token&client_secret=${encodeURIComponent(appSecret())}`,
+      `/access_token?grant_type=ig_exchange_token&client_secret=${encodeURIComponent(creds.secret)}`,
       short.access_token!,
     );
     const me = await graph<{ user_id?: string; id?: string; username?: string; name?: string; profile_picture_url?: string; account_type?: string }>(
@@ -108,7 +107,7 @@ export const instagram: Provider = {
     };
   },
 
-  async refresh(_refresh, accessToken) {
+  async refresh(_creds, _refresh, accessToken) {
     const t = await graph<{ access_token: string; expires_in: number }>("/refresh_access_token?grant_type=ig_refresh_token", accessToken);
     return { accessToken: t.access_token, refreshToken: null, expiresIn: t.expires_in };
   },

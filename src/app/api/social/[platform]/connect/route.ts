@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { isPlatform } from "@/lib/social";
-import { hasSecretKey } from "@/server/secret-box";
 import { PROVIDERS } from "@/server/social";
+import { appFor } from "@/server/social/apps";
 import { challengeFor, newSocialState, SOCIAL_COOKIE } from "@/server/social/oauth";
 import { appOrigin, safeNext } from "@/server/origin";
 import { apiWorkspace } from "@/server/workspace";
@@ -17,9 +17,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ plat
   const ctx = await apiWorkspace();
   if (!ctx) return Response.redirect(`${origin}/login?next=${encodeURIComponent(next)}`, 302);
   if (!isPlatform(platform)) return back("Unknown platform.");
-  const provider = PROVIDERS[platform];
-  if (!provider.configured() || !hasSecretKey()) return back(`Posting to ${platform} isn't set up on this server yet.`);
-  const s = newSocialState(platform, next, ctx.workspace.id);
+  const app = await appFor(ctx.workspace.id, platform);
+  if (!app) return back(`Posting to ${platform} isn't set up yet. Add your own app's keys, or ask the admin to set up Syntra's.`);
+  const s = newSocialState(platform, next, ctx.workspace.id, app.creds.id);
   (await cookies()).set(SOCIAL_COOKIE, JSON.stringify(s), {
     httpOnly: true,
     sameSite: "lax",
@@ -27,5 +27,5 @@ export async function GET(request: Request, { params }: { params: Promise<{ plat
     path: "/api/social",
     maxAge: 600,
   });
-  return Response.redirect(provider.authorizeUrl(origin, s.state, challengeFor(s.verifier)), 302);
+  return Response.redirect(PROVIDERS[platform].authorizeUrl(app.creds, origin, s.state, challengeFor(s.verifier)), 302);
 }

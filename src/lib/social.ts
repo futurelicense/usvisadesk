@@ -23,6 +23,19 @@ export interface SocialAccountView {
   avatarUrl: string;
   status: "active" | "expired";
   lastError: string | null;
+  /** Connected through the workspace's own app rather than Syntra's. */
+  ownApp: boolean;
+}
+
+/** Whether a workspace can connect a platform, and whose app it would use. */
+export interface PlatformStatus {
+  ready: boolean;
+  /** Why it can't connect yet; empty when ready. */
+  missing: string;
+  /** Syntra's own app is set up on the server. */
+  envReady: boolean;
+  /** The workspace's own app, when it added one. The secret never leaves the server. */
+  own: { clientId: string; updatedAt: string } | null;
 }
 
 export type YouTubePrivacy = "public" | "unlisted" | "private";
