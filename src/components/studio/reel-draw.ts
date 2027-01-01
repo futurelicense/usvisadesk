@@ -1,6 +1,8 @@
 "use client";
 
 import { readableOn } from "@/lib/studio/draft";
+import { captionWindow } from "@/lib/studio/narration";
+import type { ReelTiming } from "./reel-audio";
 import {
   clamp01,
   detailLines,
@@ -36,7 +38,12 @@ export interface ReelContent {
   /** "Source: USCIS · Dec 30, 2026", or the post's reference. */
   source: string;
   motion: Motion;
+  /** Set for narrated reels: scenes, captions and sound follow the voice. */
+  timing?: ReelTiming | null;
 }
+
+/** How long the reel runs: the voiceover's length when there is one. */
+export const reelLength = (c: ReelContent) => (c.timing ? c.timing.length : c.motion.length);
 
 function loadImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
@@ -119,11 +126,12 @@ export function drawReel(ctx: CanvasRenderingContext2D, t: number, content: Reel
   const { design, brand, motion } = content;
   const { background: bg, ink, accent } = design.palette;
   const timing = STYLE_TIMING[motion.style];
-  const scenes = reelScenes(design, motion);
+  const scenes = content.timing?.scenes ?? reelScenes(design, motion);
   const { scene, index, local } = sceneAt(scenes, t);
   const last = index === scenes.length - 1;
   const out = exitProgress(scene, t, last);
-  const progress = t / motion.length;
+  const progress = t / reelLength(content);
+  const captions = motion.captions && content.timing?.cues.length ? content.timing.cues : null;
   const display = (size: number, weight = 600) => `${weight} ${size}px ${assets.fonts.display}`;
   const text = (size: number, weight = 500) => `${weight} ${size}px ${assets.fonts.text}`;
 
@@ -342,7 +350,42 @@ export function drawReel(ctx: CanvasRenderingContext2D, t: number, content: Reel
   ctx.globalAlpha = 1;
 
   // Pictures in front of the text.
-  drawPictures(ctx, design, assets, true, t);
+  drawPictures(ctx, design, assets, true, t, Boolean(captions));
+
+  // Captions follow the voice, a few words at a time, with the spoken word lit up.
+  if (captions) {
+    const win = captionWindow(captions, t);
+    if (win) {
+      const size = 58;
+      ctx.font = text(size, 800);
+      // Room for the highlight around the spoken word, so it doesn't touch its neighbours.
+      const space = ctx.measureText(" ").width + 30;
+      const widths = win.words.map((w) => ctx.measureText(w.word).width);
+      const total = widths.reduce((a, b) => a + b, 0) + space * (widths.length - 1);
+      const scale = Math.min(1, (W - M * 2) / total);
+      const y = 1560;
+      ctx.save();
+      ctx.translate(W / 2, y);
+      ctx.scale(scale, scale);
+      let x = -total / 2;
+      win.words.forEach((w, i) => {
+        const active = i === win.active;
+        if (active) {
+          ctx.fillStyle = accent;
+          roundRect(ctx, x - 14, -size + 4, widths[i] + 28, size + 24, 14);
+          ctx.fill();
+        }
+        ctx.lineWidth = 10;
+        ctx.lineJoin = "round";
+        ctx.strokeStyle = withAlpha(bg, active ? 0 : 0.85);
+        if (!active) ctx.strokeText(w.word, x, 0);
+        ctx.fillStyle = active ? readableOn(accent) : ink;
+        ctx.fillText(w.word, x, 0);
+        x += widths[i] + space;
+      });
+      ctx.restore();
+    }
+  }
 
   // The disclaimer stays readable at the bottom of every frame.
   if (design.disclaimer.trim()) {
@@ -358,7 +401,7 @@ export function drawReel(ctx: CanvasRenderingContext2D, t: number, content: Reel
  * Pictures set behind the text keep their place as a backdrop. Pictures in front get their own
  * area in the lower part of the frame, because the reel's text moves and would be covered.
  */
-function drawPictures(ctx: CanvasRenderingContext2D, design: Design, assets: ReelAssets, front: boolean, t: number) {
+function drawPictures(ctx: CanvasRenderingContext2D, design: Design, assets: ReelAssets, front: boolean, t: number, captions = false) {
   const list = design.images.filter((i) => i.front === front && assets.images.has(i.id));
   if (!list.length) return;
   if (!front) {
@@ -372,8 +415,9 @@ function drawPictures(ctx: CanvasRenderingContext2D, design: Design, assets: Ree
     });
     return;
   }
-  const slotTop = 1330;
-  const slotBottom = 1740;
+  // With captions at the bottom, pictures sit in a smaller area just above them.
+  const slotTop = captions ? 1250 : 1330;
+  const slotBottom = captions ? 1460 : 1740;
   const gap = 40;
   const maxH = slotBottom - slotTop;
   const maxW = (W - M * 2 - gap * (list.length - 1)) / list.length;
@@ -399,14 +443,15 @@ function drawPictures(ctx: CanvasRenderingContext2D, design: Design, assets: Ree
   });
 }
 
-export type ReelEncodeResult = { blob: Blob; extension: "mp4" | "webm" };
+export type ReelEncodeResult = { blob: Blob; extension: "mp4" | "webm"; audio: "aac" | "opus" | null };
 
 /**
  * Renders every frame and encodes an MP4 in the browser. Falls back to WebM where the
  * browser can't encode H.264. `onProgress` gets 0 to 1.
  */
 export async function encodeReel(content: ReelContent, assets: ReelAssets, fps: number, onProgress: (p: number) => void): Promise<ReelEncodeResult> {
-  const { Output, Mp4OutputFormat, WebMOutputFormat, BufferTarget, CanvasSource, QUALITY_HIGH, canEncodeVideo } = await import("mediabunny");
+  const { Output, Mp4OutputFormat, WebMOutputFormat, BufferTarget, CanvasSource, AudioBufferSource, QUALITY_HIGH, canEncodeVideo, canEncodeAudio } =
+    await import("mediabunny");
   const canvas = document.createElement("canvas");
   canvas.width = W;
   canvas.height = H;
@@ -418,8 +463,23 @@ export async function encodeReel(content: ReelContent, assets: ReelAssets, fps: 
   const output = new Output({ format: mp4 ? new Mp4OutputFormat({ fastStart: "in-memory" }) : new WebMOutputFormat(), target: new BufferTarget() });
   const source = new CanvasSource(canvas, { codec: mp4 ? "avc" : "vp9", quality: QUALITY_HIGH });
   output.addVideoTrack(source, { frameRate: fps });
+  // Sound: AAC in MP4 (what Instagram and TikTok expect), Opus in WebM.
+  const audio = content.timing?.audio ?? null;
+  let audioSource: InstanceType<typeof AudioBufferSource> | null = null;
+  let audioCodec: "aac" | "opus" | null = null;
+  if (audio) {
+    const opts = { numberOfChannels: audio.numberOfChannels, sampleRate: audio.sampleRate };
+    // Some browsers (open-source Chromium on Linux) can't make AAC; Opus in MP4 still plays
+    // almost everywhere, though a few apps only accept AAC.
+    if (mp4 && (await canEncodeAudio("aac", opts))) audioCodec = "aac";
+    else if (await canEncodeAudio("opus", opts)) audioCodec = "opus";
+    else throw new Error("no-audio");
+    audioSource = new AudioBufferSource({ codec: audioCodec, quality: QUALITY_HIGH });
+    output.addAudioTrack(audioSource);
+  }
   await output.start();
-  const frames = Math.round(content.motion.length * fps);
+  if (audioSource && audio) await audioSource.add(audio);
+  const frames = Math.round(reelLength(content) * fps);
   for (let i = 0; i < frames; i++) {
     drawReel(ctx, i / fps, content, assets);
     await source.add(i / fps, 1 / fps);
@@ -429,5 +489,5 @@ export async function encodeReel(content: ReelContent, assets: ReelAssets, fps: 
   onProgress(1);
   const buffer = output.target.buffer;
   if (!buffer) throw new Error("empty");
-  return { blob: new Blob([buffer], { type: mp4 ? "video/mp4" : "video/webm" }), extension: mp4 ? "mp4" : "webm" };
+  return { blob: new Blob([buffer], { type: mp4 ? "video/mp4" : "video/webm" }), extension: mp4 ? "mp4" : "webm", audio: audioCodec };
 }

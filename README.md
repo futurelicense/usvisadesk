@@ -118,6 +118,16 @@ AI drafting uses Claude and needs `ANTHROPIC_API_KEY` on the server. It only use
 - Results are saved, so drafting the same text twice doesn't cost twice.
 - Only signed-in workspace members can use it, within `AI_DRAFTS_PER_WORKSPACE_PER_DAY` and a server-wide `AI_DRAFT_HOURLY_LIMIT`.
 
+### Reels and voiceovers
+
+The Studio can turn any post into a reel: a 1080×1920 MP4 made in the browser, with no video server.
+
+- Scenes come from the post (headline, key figure, details, closing), and the renderer that draws the preview also makes the file.
+- Background music is generated in the browser from chords and rhythm, so there are no music rights to clear.
+- **Voiceovers** use Azure Speech and need `AZURE_SPEECH_KEY` and `AZURE_SPEECH_REGION` (for example `eastus`). The narration starts from the post's own words and the editor can change it. The reel is timed to the voice, with captions that follow it word by word. Voices include Nigerian English (Ezinne, Abeo), American and British.
+- Speech is cached in `voice_clips`, so the same sentence in the same voice is only paid for once. Usage is capped by `VOICE_CHARS_PER_WORKSPACE_PER_DAY` (default 20,000 characters, about 40 reels) and a server-wide `VOICE_CHARS_PER_HOUR` (default 200,000).
+- MP4s use H.264 and AAC sound. Browsers that can't make AAC (open-source Chromium on Linux) fall back to Opus sound and say so.
+
 ### Plans and payments
 
 New workspaces get a 14-day trial with every feature, then ₦3,500 a month through Paystack.
@@ -161,6 +171,9 @@ See `.env.example`.
 | `ANTHROPIC_API_KEY` | Turns on AI drafting. |
 | `AI_DRAFTING` | `off` hides AI drafting even when a key is set. |
 | `AI_DRAFTS_PER_WORKSPACE_PER_DAY`, `AI_DRAFT_HOURLY_LIMIT` | AI usage limits (defaults 50 and 30). |
+| `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION` | Turn on voiceovers for reels. |
+| `AZURE_SPEECH_ENDPOINT` | Optional: a private or sovereign-cloud speech endpoint. |
+| `VOICE_CHARS_PER_WORKSPACE_PER_DAY`, `VOICE_CHARS_PER_HOUR` | Voiceover limits, in characters (defaults 20,000 and 200,000). |
 | `APP_URL` | The public address, e.g. `https://syntra.example`. Used for passkeys and the Google and Paystack return links. |
 | `PAYSTACK_SECRET_KEY` | Turns on payments. |
 | `PAYSTACK_PLAN_CODE` | Optional Paystack plan for automatic monthly renewals. |

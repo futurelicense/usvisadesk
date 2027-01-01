@@ -1,3 +1,4 @@
+import type { Narration } from "./narration";
 import type { Motion } from "./reel";
 
 export type TemplateId = "alert" | "fee" | "deadline" | "bulletin" | "news";
@@ -122,6 +123,8 @@ export interface Design {
   images: DesignImage[];
   /** Set when the post is also made as a reel (a short vertical video). */
   motion?: Motion;
+  /** What the voice reads over each scene of a narrated reel. */
+  narration?: Narration;
   /** Size multiplier and drag offset per element, in canvas pixels. */
   scale: Partial<Record<ElementId, number>>;
   offsets: Partial<Record<ElementId, Offset>>;

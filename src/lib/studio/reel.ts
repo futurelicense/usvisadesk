@@ -1,3 +1,5 @@
+import { DEFAULT_VOICE, isVoice, MUSIC_MOODS, type MusicMood } from "./narration";
+
 /**
  * Reels: short vertical videos made from a post. This file holds the pure parts (which scenes a
  * post gets, how long each runs, how things ease in) so they can be tested without a browser.
@@ -16,10 +18,25 @@ export interface Motion {
   /** The post is being made as a reel. */
   enabled: boolean;
   style: MotionStyle;
+  /** Length without a voiceover. With one, the reel runs as long as the voice. */
   length: ReelLength;
+  /** A voice reads the narration, and the reel is timed to it. */
+  narrated: boolean;
+  voice: string;
+  music: MusicMood;
+  /** Word-by-word captions that follow the voice. */
+  captions: boolean;
 }
 
-export const DEFAULT_MOTION: Motion = { enabled: false, style: "smooth", length: 12 };
+export const DEFAULT_MOTION: Motion = {
+  enabled: false,
+  style: "smooth",
+  length: 12,
+  narrated: false,
+  voice: DEFAULT_VOICE,
+  music: "calm",
+  captions: true,
+};
 
 export const REEL_WIDTH = 1080;
 export const REEL_HEIGHT = 1920;
@@ -42,15 +59,44 @@ export function normalizeMotion(v: unknown): Motion | undefined {
     enabled: m.enabled === true,
     style: MOTION_STYLES.some((s) => s.id === m.style) ? (m.style as MotionStyle) : DEFAULT_MOTION.style,
     length: (REEL_LENGTHS as readonly number[]).includes(m.length as number) ? (m.length as ReelLength) : DEFAULT_MOTION.length,
+    narrated: m.narrated === true,
+    voice: isVoice(m.voice) ? m.voice : DEFAULT_VOICE,
+    music: MUSIC_MOODS.some((x) => x.id === m.music) ? (m.music as MusicMood) : DEFAULT_MOTION.music,
+    captions: m.captions !== false,
   };
 }
 
-/** The scenes a post gets, in order, sharing the reel's length by weight. */
-export function planScenes(content: { stat: string; body: string }, length: number): Scene[] {
+/** The shortest a scene may run, so even a quick line gets time on screen. */
+export const MIN_SCENE = 1.6;
+/** Silence after each scene's narration, before the next scene. */
+export const SCENE_TAIL = 0.45;
+
+/**
+ * Scenes timed to a voiceover: each runs as long as the narration read over it. Scenes with
+ * neither post content nor narration are skipped.
+ */
+export function planTimedScenes(content: { stat: string; body: string }, spoken: Partial<Record<SceneKind, number>>): Scene[] {
+  const kinds = sceneKinds(content);
+  let t = 0;
+  return kinds.map((kind) => {
+    const d = Math.max(MIN_SCENE, (spoken[kind] ?? 0) + SCENE_TAIL);
+    const scene = { kind, start: round(t), end: round(t + d) };
+    t += d;
+    return scene;
+  });
+}
+
+function sceneKinds(content: { stat: string; body: string }): SceneKind[] {
   const kinds: SceneKind[] = ["hook"];
   if (content.stat.trim()) kinds.push("stat");
   if (content.body.trim()) kinds.push("details");
   kinds.push("outro");
+  return kinds;
+}
+
+/** The scenes a post gets, in order, sharing the reel's length by weight. */
+export function planScenes(content: { stat: string; body: string }, length: number): Scene[] {
+  const kinds = sceneKinds(content);
   const total = kinds.reduce((sum, k) => sum + WEIGHTS[k], 0);
   let t = 0;
   return kinds.map((kind, i) => {

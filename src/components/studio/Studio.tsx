@@ -28,9 +28,11 @@ import {
   referenceLine,
   sourceLine,
 } from "@/lib/studio/draft";
-import { DEFAULT_MOTION, MOTION_STYLES, REEL_FPS, REEL_LENGTHS, type Motion } from "@/lib/studio/reel";
+import { DEFAULT_MOTION, MOTION_STYLES, planScenes, REEL_FPS, REEL_LENGTHS, type Motion } from "@/lib/studio/reel";
+import { defaultNarration, MAX_NARRATION_CHARS, MUSIC_MOODS, NARRATION_PARTS, narrationChars, VOICES, type Narration } from "@/lib/studio/narration";
 import { ReelPlayer } from "./ReelPlayer";
-import { encodeReel, loadReelAssets, type ReelAssets } from "./reel-draw";
+import { encodeReel, loadReelAssets, reelLength, type ReelAssets } from "./reel-draw";
+import { fetchVoice, mixReelAudio, renderMusic, timeVoice, VoiceRequestError, type ReelTiming } from "./reel-audio";
 import { templatesFor, type IndustrySettings } from "@/lib/industry";
 import type {
   AiDraft,
@@ -86,6 +88,8 @@ interface StudioProps {
   initialBrand: Brand;
   start: StudioStart;
   aiEnabled: boolean;
+  /** Azure Speech is set up, so reels can have a voiceover. */
+  voiceEnabled?: boolean;
   workspaceName: string;
   /** The workspace's industry: disclaimer, template names, and whether checks are required. */
   industry: IndustrySettings;
@@ -154,7 +158,7 @@ async function readJson<T>(res: Response): Promise<T | null> {
   return (await res.json().catch(() => null)) as T | null;
 }
 
-export default function Studio({ items, draftsByUpdate, initialBrand, start, aiEnabled, workspaceName, industry }: StudioProps) {
+export default function Studio({ items, draftsByUpdate, initialBrand, start, aiEnabled, voiceEnabled = false, workspaceName, industry }: StudioProps) {
   const templates = useMemo(() => templatesFor(industry), [industry]);
   const [brand, setBrand] = useState<Brand>(initialBrand);
   const [item, setItem] = useState<UpdateItem | null>(start.kind === "update" || start.kind === "draft" ? start.item : null);
@@ -193,6 +197,11 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
   const [panelTab, setPanelTab] = useState<PanelTab>("write");
   const [queueOpen, setQueueOpen] = useState(false);
   const [reelProgress, setReelProgress] = useState<number | null>(null);
+  // Sound for the reel: the voiceover (made on request, since it costs money) and the music.
+  const [timing, setTiming] = useState<(ReelTiming & { key: string }) | null>(null);
+  const [voiceBusy, setVoiceBusy] = useState(false);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const voiceClipsRef = useRef<{ key: string; clips: Awaited<ReturnType<typeof fetchVoice>> } | null>(null);
   const reelAssets = useRef<ReelAssets | null>(null);
   const viewportHeight = useSyncExternalStore(subscribeResize, () => window.innerHeight, () => 900);
   const narrow = useSyncExternalStore(subscribeResize, () => window.innerWidth < 760, () => false);
@@ -791,10 +800,73 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
 
   const motion: Motion = design?.motion ?? DEFAULT_MOTION;
   const reel = Boolean(design?.motion?.enabled);
-  const reelContent = useMemo(
-    () => (design ? { design, brand, motion, source: item ? sourceLine(item) : referenceLine(design) } : null),
-    [design, brand, motion, item],
+  const reelSource = design ? (item ? sourceLine(item) : referenceLine(design)) : "";
+  const narration: Narration = useMemo(
+    () => design?.narration ?? (design ? defaultNarration(design, brand.handle || brand.name, reelSource) : defaultNarration({ headline: "", stat: "", badge: "", body: "" }, "", "")),
+    [design, brand.handle, brand.name, reelSource],
   );
+  const narrated = reel && motion.narrated && voiceEnabled;
+  // What the current sound was made from; when it changes, the sound is out of date.
+  const voiceKey = JSON.stringify([narration, motion.voice, design?.stat ?? "", design?.body ?? ""]);
+  const soundKey = narrated ? `voice:${voiceKey}:${motion.music}` : `music:${motion.music}:${motion.length}:${design?.stat ?? ""}:${design?.body ?? ""}`;
+  const soundFresh = timing?.key === soundKey;
+  const reelContent = useMemo(
+    () => (design ? { design, brand, motion, source: reelSource, timing: soundFresh ? timing : null } : null),
+    [design, brand, motion, reelSource, timing, soundFresh],
+  );
+
+  // Music alone is free and made on the device, so it follows the settings automatically.
+  useEffect(() => {
+    if (!reel || narrated || !design) return;
+    let live = true;
+    const key = soundKey;
+    const scenes = planScenes({ stat: design.stat, body: design.body }, motion.length);
+    void renderMusic(motion.music, motion.length)
+      .then((music) => (music ? mixReelAudio(motion.length, [], music) : null))
+      .then((audio) => {
+        if (live) setTiming(audio ? { key, length: motion.length, scenes, cues: [], audio } : { key, length: motion.length, scenes, cues: [], audio: null });
+      })
+      .catch(() => null);
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- soundKey covers what matters
+  }, [reel, narrated, soundKey]);
+
+  /** Makes (or reuses) the voiceover, then times the reel to it. */
+  async function makeVoiceover(): Promise<(ReelTiming & { key: string }) | null> {
+    if (!design) return null;
+    setVoiceBusy(true);
+    setVoiceError(null);
+    try {
+      const kinds = planScenes({ stat: design.stat, body: design.body }, 10).map((s) => s.kind);
+      const clips = voiceClipsRef.current?.key === voiceKey ? voiceClipsRef.current.clips : await fetchVoice(narration, motion.voice, kinds);
+      voiceClipsRef.current = { key: voiceKey, clips };
+      const timed = timeVoice({ stat: design.stat, body: design.body }, clips);
+      const music = await renderMusic(motion.music, timed.length);
+      const audio = await mixReelAudio(timed.length, timed.placed, music);
+      const next = { key: soundKey, length: timed.length, scenes: timed.scenes, cues: timed.cues, audio };
+      setTiming(next);
+      return next;
+    } catch (e) {
+      setVoiceError(e instanceof VoiceRequestError ? e.message : "The voiceover couldn't be made. Try again.");
+      return null;
+    } finally {
+      setVoiceBusy(false);
+    }
+  }
+
+  // Changing only the music re-mixes the voice already made, at no cost.
+  useEffect(() => {
+    if (!narrated || !design || soundFresh || voiceBusy) return;
+    if (voiceClipsRef.current?.key !== voiceKey) return;
+    void makeVoiceover();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the music changes
+  }, [motion.music]);
+
+  function setNarrationPart(part: keyof Narration, value: string) {
+    update({ narration: { ...narration, [part]: value } });
+  }
 
   function setMotion(patch: Partial<Motion>) {
     update({ motion: { ...motion, ...patch } });
@@ -813,7 +885,13 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
     setReelProgress(0);
     try {
       const assets = reelAssets.current ?? (await loadReelAssets(design, brand));
-      const { blob, extension } = await encodeReel(reelContent, assets, REEL_FPS, setReelProgress);
+      let content = reelContent;
+      if (narrated && !soundFresh) {
+        const made = await makeVoiceover();
+        if (!made) throw new Error("voice");
+        content = { ...reelContent, timing: made };
+      }
+      const { blob, extension, audio } = await encodeReel(content, assets, REEL_FPS, setReelProgress);
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.download = `reel-${design.template}-${draftIdRef.current?.slice(0, 8) ?? "draft"}.${extension}`;
@@ -821,7 +899,9 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 30_000);
       setNotice(
-        extension === "mp4"
+        extension === "mp4" && audio === "opus"
+          ? "Reel downloaded as MP4. This browser can't make the usual AAC sound, so a few apps may reject the audio; Chrome on Windows, Mac or Android, or Safari, avoids this."
+          : extension === "mp4"
           ? "Reel downloaded as MP4. Post it to Reels, TikTok, Shorts or WhatsApp Status."
           : "Reel downloaded as WebM. This browser can't make MP4; use Chrome, Edge or Safari for an MP4 most apps accept.",
       );
@@ -830,7 +910,11 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
       setNotice(
         e instanceof Error && e.message === "unsupported"
           ? "This browser can't make videos. Try the latest Chrome, Edge or Safari."
-          : "The reel couldn't be made. Please try again.",
+          : e instanceof Error && e.message === "no-audio"
+            ? "This browser can't add sound to videos. Try the latest Chrome, Edge or Safari, or turn the voice and music off."
+            : e instanceof Error && e.message === "voice"
+              ? "The voiceover couldn't be made, so the reel wasn't downloaded."
+              : "The reel couldn't be made. Please try again.",
       );
     } finally {
       setReelProgress(null);
@@ -990,7 +1074,9 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
                 </button>
               </div>
               {reel ? (
-                <span className="stage-zoom s-mono">9:16 · {motion.length}s</span>
+                <span className="stage-zoom s-mono">
+                  9:16 · {reelContent ? Math.round(reelLength(reelContent)) : motion.length}s{narrated ? " · voice" : ""}
+                </span>
               ) : (
               <>
               <div className="stage-tools" role="group" aria-label="Format">
@@ -1105,7 +1191,9 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
                 );
               })()}
               <p className="stage-hint">
-                {reel
+                {narrated && !soundFresh
+                  ? "Press “Make voiceover” in Write to hear the reel with its voice. The preview is silent until then."
+                  : reel
                   ? "Your words, colors and pictures become a short video. Pictures in front of the text sit below it in the reel. Edit in the tabs; the reel updates as you type."
                   : narrow
                     ? "Tap to select, drag to move, tap again to type."
@@ -1157,6 +1245,39 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
               ))}
             </div>
             <div className="panel-body" id="studio-panel-body" role="tabpanel" aria-labelledby={`panel-tab-${panelTab}`}>
+              {panelTab === "write" && narrated ? (
+                <section>
+                  <h2>Narration</h2>
+                  <p className="panel-note">What the voice reads over each scene. It starts from your post, so it says nothing you haven&apos;t checked.</p>
+                  {NARRATION_PARTS.map((p) => (
+                    <label key={p.id} className="field">
+                      <span>{p.label}</span>
+                      <textarea
+                        aria-label={`Narration: ${p.label}`}
+                        rows={p.id === "details" ? 4 : 2}
+                        value={narration[p.id]}
+                        onChange={(e) => setNarrationPart(p.id, e.target.value)}
+                      />
+                    </label>
+                  ))}
+                  <p className={`panel-note${narrationChars(narration) > MAX_NARRATION_CHARS ? " over" : ""}`}>
+                    About {Math.round(narrationChars(narration) / 15)} seconds of speech · {narrationChars(narration)} / {MAX_NARRATION_CHARS} characters
+                  </p>
+                  <div className="button-row">
+                    <button type="button" className="ai-button" disabled={voiceBusy || narrationChars(narration) > MAX_NARRATION_CHARS} onClick={() => void makeVoiceover()}>
+                      {voiceBusy ? "Making the voiceover…" : soundFresh ? "Voiceover is up to date" : timing ? "Update voiceover" : "Make voiceover"}
+                    </button>
+                    <button type="button" className="ghost" onClick={() => update({ narration: undefined })}>
+                      Reset to post text
+                    </button>
+                  </div>
+                  {voiceError ? (
+                    <p className="ai-flag" role="alert">
+                      {voiceError}
+                    </p>
+                  ) : null}
+                </section>
+              ) : null}
               {panelTab === "write" ? (
                 isOriginal ? (
                   <>
@@ -1555,6 +1676,54 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
                         ))}
                       </div>
                       <div className="field">
+                        <span>Voiceover</span>
+                        {voiceEnabled ? (
+                          <label className="toggle-row">
+                            <input type="checkbox" checked={motion.narrated} onChange={(e) => setMotion({ narrated: e.target.checked })} />
+                            <span>A voice reads the post, and the reel follows it</span>
+                          </label>
+                        ) : (
+                          <p className="panel-note">Voiceovers aren&apos;t set up for this workspace yet.</p>
+                        )}
+                      </div>
+                      {narrated ? (
+                        <>
+                          <label className="field">
+                            <span>Voice</span>
+                            <select value={motion.voice} onChange={(e) => setMotion({ voice: e.target.value })}>
+                              {VOICES.map((v) => (
+                                <option key={v.id} value={v.id}>
+                                  {v.label} · {v.accent}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <label className="toggle-row">
+                            <input type="checkbox" checked={motion.captions} onChange={(e) => setMotion({ captions: e.target.checked })} />
+                            <span>Captions that follow the voice</span>
+                          </label>
+                        </>
+                      ) : null}
+                      <div className="field">
+                        <span>Music</span>
+                        <div className="chip-row" role="radiogroup" aria-label="Music">
+                          {MUSIC_MOODS.map((m) => (
+                            <button
+                              key={m.id}
+                              type="button"
+                              role="radio"
+                              aria-checked={motion.music === m.id}
+                              className={motion.music === m.id ? "active" : undefined}
+                              onClick={() => setMotion({ music: m.id })}
+                            >
+                              {m.label}
+                            </button>
+                          ))}
+                        </div>
+                        <p className="panel-note">Original music made for each reel, so it&apos;s safe to post anywhere.</p>
+                      </div>
+                      {narrated ? null : (
+                      <div className="field">
                         <span>Length</span>
                         <div className="chip-row" role="radiogroup" aria-label="Reel length">
                           {REEL_LENGTHS.map((l) => (
@@ -1571,6 +1740,7 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
                           ))}
                         </div>
                       </div>
+                      )}
                     </section>
                   ) : null}
                   <section>
@@ -1811,14 +1981,22 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
                     {reel ? (
                       <>
                         <button type="button" className="primary" disabled={!canExport || reelProgress !== null} onClick={() => void exportReel()}>
-                          {reelProgress !== null ? `Making your reel… ${Math.round(reelProgress * 100)}%` : `Download reel · MP4 · ${motion.length}s`}
+                          {reelProgress !== null
+                            ? `Making your reel… ${Math.round(reelProgress * 100)}%`
+                            : voiceBusy
+                              ? "Making the voiceover…"
+                              : `Download reel · MP4 · ${reelContent ? Math.round(reelLength(reelContent)) : motion.length}s`}
                         </button>
                         {reelProgress !== null ? (
                           <div className="reel-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(reelProgress * 100)}>
                             <span style={{ width: `${reelProgress * 100}%` }} />
                           </div>
                         ) : null}
-                        <p className="panel-note">1080×1920, made on your device. No sound, so add music in the app you post to.</p>
+                        <p className="panel-note">
+                          1080×1920, made on your device.{" "}
+                          {narrated ? "With the voiceover" : "No voiceover"}
+                          {motion.music !== "none" ? " and music." : ", no music."}
+                        </p>
                       </>
                     ) : (
                       <button type="button" className="primary" disabled={!canExport || exporting || overflowing} onClick={() => void exportPng()}>

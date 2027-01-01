@@ -5,6 +5,7 @@ import { isAiConfigured } from "@/lib/studio/ai-draft";
 import { getStoredUpdate, nicheFeed } from "@/server/feed";
 import { followedSourceIds, getDraft, laneFor, latestDraftForUpdate, listDrafts, requireWorkspace } from "@/server/workspace";
 import "./studio.css";
+import { isVoiceConfigured } from "@/server/voice";
 
 export const dynamic = "force-dynamic";
 
@@ -67,6 +68,7 @@ export default async function StudioPage({
       initialBrand={ctx.workspace.brand}
       start={start}
       aiEnabled={isAiConfigured() && process.env.AI_DRAFTING !== "off"}
+      voiceEnabled={isVoiceConfigured()}
       workspaceName={ctx.workspace.name}
       industry={lane.settings}
     />

@@ -1,5 +1,6 @@
 import { DEFAULT_BRAND, DISCLAIMER, PALETTES } from "./draft";
 import type { AiDraft, Brand, Design, DesignBackground, DesignImage, FontId, FormatId, Palette, Reference, TemplateId } from "./types";
+import { normalizeNarration } from "./narration";
 import { normalizeMotion } from "./reel";
 
 /**
@@ -141,6 +142,7 @@ export function normalizeDesign(v: unknown): Design {
     background: background(d.background),
     images: images(d.images),
     motion: normalizeMotion(d.motion),
+    narration: normalizeNarration(d.narration),
     scale: numberMap(d.scale, 0.4, 2),
     offsets: offsets(d.offsets),
   };

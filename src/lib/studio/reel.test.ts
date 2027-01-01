@@ -53,6 +53,15 @@ test("scenes fade out at their end, but the last one never does", () => {
 
 test("saved motion settings are cleaned up", () => {
   assert.equal(normalizeMotion(null), undefined);
-  assert.deepEqual(normalizeMotion({ enabled: true, style: "wild", length: 99 }), { enabled: true, style: "smooth", length: 12 });
-  assert.deepEqual(normalizeMotion({ enabled: true, style: "punchy", length: 8 }), { enabled: true, style: "punchy", length: 8 });
+  assert.deepEqual(normalizeMotion({ enabled: true, style: "wild", length: 99, voice: "evil", music: "loud" }), {
+    enabled: true,
+    style: "smooth",
+    length: 12,
+    narrated: false,
+    voice: "en-NG-EzinneNeural",
+    music: "calm",
+    captions: true,
+  });
+  const kept = normalizeMotion({ enabled: true, style: "punchy", length: 8, narrated: true, voice: "en-GB-RyanNeural", music: "none", captions: false })!;
+  assert.deepEqual([kept.style, kept.length, kept.narrated, kept.voice, kept.music, kept.captions], ["punchy", 8, true, "en-GB-RyanNeural", "none", false]);
 });
