@@ -56,12 +56,15 @@ test("saved motion settings are cleaned up", () => {
   assert.deepEqual(normalizeMotion({ enabled: true, style: "wild", length: 99, voice: "evil", music: "loud" }), {
     enabled: true,
     style: "smooth",
+    look: "classic",
     length: 12,
     narrated: false,
     voice: "en-NG-EzinneNeural",
     music: "calm",
     captions: true,
   });
+  assert.equal(normalizeMotion({ look: "vaporwave" })!.look, "classic", "an unknown look falls back to Classic");
+  assert.equal(normalizeMotion({ look: "news" })!.look, "news");
   const kept = normalizeMotion({ enabled: true, style: "punchy", length: 8, narrated: true, voice: "en-GB-RyanNeural", music: "none", captions: false })!;
   assert.deepEqual([kept.style, kept.length, kept.narrated, kept.voice, kept.music, kept.captions], ["punchy", 8, true, "en-GB-RyanNeural", "none", false]);
 });

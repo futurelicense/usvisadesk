@@ -11,6 +11,20 @@ export const MOTION_STYLES: { id: MotionStyle; label: string; hint: string }[] =
   { id: "punchy", label: "Punchy", hint: "Quick pops for social feeds" },
   { id: "calm", label: "Calm", hint: "Slow fades, easy to read" },
 ];
+/** How a reel looks: its layout, backdrop and scene changes. Motion styles set the pace on top. */
+export type ReelLook = "classic" | "bold" | "news" | "card" | "minimal" | "aurora" | "neon" | "editorial" | "split" | "pop";
+export const REEL_LOOKS: { id: ReelLook; label: string; hint: string }[] = [
+  { id: "classic", label: "Classic", hint: "Story bars and drifting shapes" },
+  { id: "bold", label: "Bold", hint: "Big centred words, colour wipes" },
+  { id: "news", label: "Newsroom", hint: "News strip, lower third, ticker" },
+  { id: "card", label: "Card", hint: "A floating card on a gradient" },
+  { id: "minimal", label: "Minimal", hint: "Centred, light and quiet" },
+  { id: "aurora", label: "Aurora", hint: "Glowing colour waves, frosted glass" },
+  { id: "neon", label: "Neon", hint: "Glowing type over a retro grid" },
+  { id: "editorial", label: "Editorial", hint: "Magazine masthead and rules" },
+  { id: "split", label: "Split", hint: "Two-tone screen with a moving edge" },
+  { id: "pop", label: "Pop", hint: "Stickers, halftone dots, a starburst" },
+];
 export const REEL_LENGTHS = [8, 12, 15] as const;
 export type ReelLength = (typeof REEL_LENGTHS)[number];
 
@@ -18,6 +32,7 @@ export interface Motion {
   /** The post is being made as a reel. */
   enabled: boolean;
   style: MotionStyle;
+  look: ReelLook;
   /** Length without a voiceover. With one, the reel runs as long as the voice. */
   length: ReelLength;
   /** A voice reads the narration, and the reel is timed to it. */
@@ -31,6 +46,7 @@ export interface Motion {
 export const DEFAULT_MOTION: Motion = {
   enabled: false,
   style: "smooth",
+  look: "classic",
   length: 12,
   narrated: false,
   voice: DEFAULT_VOICE,
@@ -58,6 +74,7 @@ export function normalizeMotion(v: unknown): Motion | undefined {
   return {
     enabled: m.enabled === true,
     style: MOTION_STYLES.some((s) => s.id === m.style) ? (m.style as MotionStyle) : DEFAULT_MOTION.style,
+    look: REEL_LOOKS.some((l) => l.id === m.look) ? (m.look as ReelLook) : DEFAULT_MOTION.look,
     length: (REEL_LENGTHS as readonly number[]).includes(m.length as number) ? (m.length as ReelLength) : DEFAULT_MOTION.length,
     narrated: m.narrated === true,
     voice: isVoice(m.voice) ? m.voice : DEFAULT_VOICE,

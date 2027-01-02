@@ -1885,3 +1885,45 @@
 .panel-direct h2 {
   margin: 0;
 }
+
+.reel-looks {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+}
+
+.reel-looks button {
+  display: grid;
+  gap: 0.15rem;
+  align-content: start;
+  padding: 0.4rem 0.4rem 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--white);
+  color: var(--navy);
+  text-align: left;
+}
+
+.reel-looks button.active {
+  border-color: var(--royal);
+  box-shadow: 0 0 0 3px var(--royal-tint);
+}
+
+.reel-looks canvas {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 9 / 16;
+  margin-bottom: 0.3rem;
+  border-radius: 8px;
+  background: var(--ice-deep);
+}
+
+.reel-looks strong {
+  font-size: 0.84rem;
+}
+
+.reel-looks small {
+  color: var(--slate);
+  font-size: 0.7rem;
+  line-height: 1.3;
+}

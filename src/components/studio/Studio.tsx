@@ -32,6 +32,7 @@ import { DEFAULT_MOTION, MOTION_STYLES, planScenes, REEL_FPS, REEL_LENGTHS, type
 import { defaultNarration, MAX_NARRATION_CHARS, MUSIC_MOODS, NARRATION_PARTS, narrationChars, VOICES, type Narration } from "@/lib/studio/narration";
 import { ReelPlayer } from "./ReelPlayer";
 import { encodeReel, loadReelAssets, reelLength, type ReelAssets } from "./reel-draw";
+import { ReelLookPicker } from "./ReelLookPicker";
 import { fetchVoice, mixReelAudio, renderMusic, timeVoice, VoiceRequestError, type ReelTiming } from "./reel-audio";
 import { templatesFor, type IndustrySettings } from "@/lib/industry";
 import type {
@@ -211,6 +212,7 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const voiceClipsRef = useRef<{ key: string; clips: Awaited<ReturnType<typeof fetchVoice>> } | null>(null);
   const reelAssets = useRef<ReelAssets | null>(null);
+  const [lookAssets, setLookAssets] = useState<ReelAssets | null>(null);
   const viewportHeight = useSyncExternalStore(subscribeResize, () => window.innerHeight, () => 900);
   const narrow = useSyncExternalStore(subscribeResize, () => window.innerWidth < 760, () => false);
   const [prep, setPrep] = useState<{ source: PrepSource; purpose: "background" | "layer"; replace?: string } | null>(null);
@@ -1200,7 +1202,14 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
               </div>
               <div ref={workspaceRef} className="stage-space">
                 {reel && reelContent ? (
-                  <ReelPlayer content={reelContent} width={viewWidth} onAssets={(a) => (reelAssets.current = a)} />
+                  <ReelPlayer
+                    content={reelContent}
+                    width={viewWidth}
+                    onAssets={(a) => {
+                      reelAssets.current = a;
+                      setLookAssets(a);
+                    }}
+                  />
                 ) : (
                 <div
                   className="stage-pointer"
@@ -1756,6 +1765,12 @@ export default function Studio({ items, draftsByUpdate, initialBrand, start, aiE
               ) : null}
               {panelTab === "design" ? (
                 <>
+                  {reel ? (
+                    <section>
+                      <h2>Reel look</h2>
+                      {reelContent ? <ReelLookPicker content={reelContent} assets={lookAssets} onChange={(look) => setMotion({ look })} /> : null}
+                    </section>
+                  ) : null}
                   {reel ? (
                     <section>
                       <h2>Motion</h2>
